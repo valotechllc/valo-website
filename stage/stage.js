@@ -110,7 +110,8 @@ function createReflectiveFloor(renderer, target, opts = {}) {
 
 /* createStage(container, factories, opts) -> controller
    factory(ctx) returns { duration, chapters:[{start,label}], floor?, update(t), camera(t, out), fade?(t),
-   labels?:[{text, tone?, at(t, vec3), alpha(t)}] } */
+   labels?:[{text, tone?, at(t, vec3), alpha(t), maxRight?(t)}] }
+   maxRight returns a screen x (CSS px) the label's right edge should stay left of, e.g. to keep it off a shape. */
 export function createStage(container, factories, opts = {}) {
   const capture = !!opts.capture;
   const small = window.matchMedia('(max-width: 760px)').matches;
@@ -272,8 +273,12 @@ export function createStage(container, factories, opts = {}) {
         const el = labelEls[i];
         l.at(t, v3); v3.project(camera);
         const px = (v3.x + 1) / 2 * width, y = (1 - v3.y) / 2 * height;
+        // keep the label's right edge where the scene asks (never past the site's 16px side gutter)
+        const lw = el.offsetWidth || 120;
+        let cx = px;
+        if (l.maxRight) { const r = l.maxRight(t); if (r < Infinity) cx = Math.max(Math.min(cx, r - lw / 2), lw / 2 + 16); }
         // keep the whole label on screen (long labels on phones)
-        const hw = (el.offsetWidth || 120) / 2 + 8, x = width > 2 * hw ? Math.min(Math.max(px, hw), width - hw) : px;
+        const hw = lw / 2 + 8, x = width > 2 * hw ? Math.min(Math.max(cx, hw), width - hw) : cx;
         // keep labels clear of the navigation bar and the headline block
         const safe = smooth(88, 120, y) * (1 - smooth(textTop - 26, textTop - 6, y)) * smooth(-20, 40, px) * (1 - smooth(width - 40, width + 20, px));
         let a = (v3.z < 1 ? clamp01(l.alpha(t)) : 0) * fade * safe;
