@@ -337,6 +337,7 @@ export function mspScene(ctx) {
     for (const p of keepCloud) m = Math.min(m, (ndc.copy(p).project(cam).x + 1) / 2 * W);
     return m;
   };
+  const phoneMQ = window.matchMedia('(max-width:600px)'); // two-line labels on phones (see home.css)
   const rollbackSide = { side: -1 }; // reset outside the test step, so each pass decides afresh
   const cam = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 36, shift: 0 };
   const showTube = (tb, a) => { tb.mat.uniforms.uActive.value = a; tb.mesh.visible = a > 0.01; };
@@ -350,9 +351,9 @@ export function mspScene(ctx) {
       { text: 'Your customer', at: (t, v) => v.copy(cust).add(tmp.set(0, 0.42, 0)), alpha: (t) => smooth(3.4, 4.0, t) * (1 - smooth(5.0, 5.4, t)) },
       { text: 'VALO engineering', tone: 'accent', at: (t, v) => v.copy(head.position).add(tmp.set(0, 0.35, 0)), alpha: (t) => smooth(6.2, 6.8, t) * (1 - smooth(8.4, 8.9, t)) },
       { text: 'Inside your process', tone: 'accent', at: (t, v) => v.set(C.x, C.y - 0.8, C.z + 0.3), alpha: (t) => smooth(9.0, 9.6, t) * (1 - smooth(10.6, 11.0, t)) },
-      { text: 'Staff traffic: allowed', tone: 'ok', at: (t, v) => lap.getWorldPosition(v).add(tmp.set(0.1, 0.3, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(12.0, 12.6, t) * (1 - smooth(16.0, 16.4, t)), maxRight: () => cloudLeftPx() - 12 },
+      { text: 'Staff traffic:\nallowed', tone: 'ok', at: (t, v) => lap.getWorldPosition(v).add(tmp.set(0.1, 0.3, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(12.0, 12.6, t) * (1 - smooth(16.0, 16.4, t)), maxRight: () => cloudLeftPx() - 12 },
       { text: 'Guest: blocked', tone: 'stop', at: (t, v) => beside(phn, 1, 74, v), alpha: (t) => smooth(13.0, 13.6, t) * (1 - smooth(16.0, 16.4, t)) },
-      { text: 'Rollback ready', at: (t, v) => { if (t < 14 || t > 16.5) rollbackSide.side = -1; return beside(fw, -1, 70, v, rollbackSide); }, alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
+      { text: 'Rollback\nready', at: (t, v) => { if (t < 14 || t > 16.5) rollbackSide.side = -1; return beside(fw, -1, phoneMQ.matches ? 46 : 70, v, rollbackSide); }, alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
       { text: 'Handed to your team', tone: 'ok', at: (t, v) => v.set(C.x + 0.9, C.y - 1.0, C.z + 0.9), alpha: (t) => smooth(17.9, 18.4, t) * (1 - smooth(20.6, 21.1, t)) }
     ],
     fade: (t) => shotFade(SHOTS, t),

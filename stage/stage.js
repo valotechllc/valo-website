@@ -111,6 +111,7 @@ function createReflectiveFloor(renderer, target, opts = {}) {
 /* createStage(container, factories, opts) -> controller
    factory(ctx) returns { duration, chapters:[{start,label}], floor?, update(t), camera(t, out), fade?(t),
    labels?:[{text, tone?, at(t, vec3), alpha(t), maxRight?(t)}] }
+   text may hold one "\n": the label breaks there on phones (max-width 600px) and stays on one line elsewhere.
    maxRight returns a screen x (CSS px) the label's right edge should stay left of, e.g. to keep it off a shape. */
 export function createStage(container, factories, opts = {}) {
   const capture = !!opts.capture;
@@ -170,7 +171,10 @@ export function createStage(container, factories, opts = {}) {
     labelEls = (film.labels || []).map((l) => {
       const el = document.createElement('span');
       el.className = 'h-label3d' + (l.tone ? ' is-' + l.tone : '');
-      el.textContent = l.text;
+      // a "\n" in the text marks where the label may break onto two lines (CSS turns it on for phones)
+      const [first, second] = l.text.split('\n');
+      if (second === undefined) el.textContent = l.text;
+      else { el.classList.add('is-2l'); const s2 = document.createElement('span'); s2.className = 'l2'; s2.textContent = second; el.append(first + ' ', s2); }
       labelLayer.appendChild(el);
       return el;
     });
