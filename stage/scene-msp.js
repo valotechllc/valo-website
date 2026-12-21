@@ -16,21 +16,24 @@ const SHOTS = [0, 5.5, 11, 16.5, L];
 const ORANGE = 0xff6a1f, ICE = 0x9cc8ff;
 const CLOUD = { x: 0, y: 1.7, z: 0, s: 1.25 };          // cloud centre and scale
 const ENTRY = [0.15, 0.05, -0.42];                        // where VALO's stream enters (cloud-local)
-const CUST = [2.45, 1.0, 2.2];                          // the customer from this story ("Customer C")
+const CUST = [2.45, 1.3, 2.2];                          // the customer from this story ("Customer C")
 const VALO = [2.9, 2.5, -9.0];                            // VALO, far behind the cloud
 const SHOT_LIST = [
   // request: wide and frontal, the cloud gathers out of its own network
   [[0.0, 2.0, 8.6], [0.3, 1.95, 7.7], [0.0, 1.5, 0.0], [0.15, 1.5, 0.2], 38, 0.0],
   // engineer: round to the side; VALO's stream comes in from behind the cloud
   [[-6.4, 2.9, 2.4], [-5.6, 2.6, 0.9], [0.6, 1.8, -2.4], [0.4, 1.75, -1.4], 38, 0.0],
-  // test (wide screens): side on, the MSP's cloud on the left and the customer's firewall on the right
-  [[-5.0, 2.65, 7.6], [-4.37, 2.55, 7.64], [1.22, 1.35, 1.1], [1.22, 1.35, 1.1], 36, 0.0],
+  // test (wide screens): three-quarter view, the MSP's cloud on the left and the customer's firewall test,
+  // enlarged for this step, on the right
+  [[-3.23, 2.82, 6.49], [-3.25, 2.77, 5.86], [1.71, 1.62, 1.54], [1.71, 1.62, 1.54], 36, 0.0],
   // hand over: the grand wide shot, every customer connected to the MSP
   [[0.0, 1.6, 10.6], [0.0, 1.7, 9.5], [0.0, 1.55, 0.0], [0.0, 1.55, 0.0], 40, 0.0]
 ];
 // Tall screens have room above the headline, so the test shot stacks the cloud above the customer instead.
 const SHOT_LIST_TALL = SHOT_LIST.map((s, i) => i !== 2 ? s
-  : [[6.3, 2.25, 5.9], [5.6, 2.1, 5.3], [2.0, 0.98, 1.75], [2.2, 0.95, 2.0], 36, 0.2]);
+  : [[6.3, 2.55, 5.9], [5.6, 2.4, 5.3], [2.0, 1.28, 1.75], [2.2, 1.25, 2.0], 36, 0.2]);
+// On wide screens the customer's test cluster grows by this much for the test step, so it reads beside the cloud.
+const TEST_SCALE = 1.7;
 
 /* ---------- textures ---------- */
 function texGlow(THREE) {
@@ -243,7 +246,9 @@ export function mspScene(ctx) {
   rGeo.setAttribute('aT', new THREE.Float32BufferAttribute(rT, 1));
   rGeo.setAttribute('aSeed', new THREE.Float32BufferAttribute(rSeed, 1));
   const rMat = raysMaterial(THREE);
-  scene.add(new THREE.LineSegments(rGeo, rMat));
+  // the rays stay out of the floor's mirror pass (layer 1 is seen by the main camera only): from some
+  // low camera angles their mirror image smeared into a bright sheet across the floor
+  const rays = new THREE.LineSegments(rGeo, rMat); rays.layers.set(1); ctx.camera.layers.enable(1); scene.add(rays);
   const icons = endpoints.map((p, i) => { const s = sprite(iconTex[ICONS[i % ICONS.length]], new THREE.Color(0xcfe6ff), 0.2 + r() * 0.12); s.position.copy(p); s.userData.base = 0.35 + r() * 0.5; return s; });
 
   /* the customer in this story, with its firewall, a staff laptop, a guest phone and the internet */
@@ -253,6 +258,11 @@ export function mspScene(ctx) {
   const phn = sprite(iconTex.phone, new THREE.Color(0xffffff), 0.24); phn.position.copy(cust).add(new THREE.Vector3(0.58, -0.2, 0.38));
   const net = sprite(iconTex.globe, new THREE.Color(0xffffff), 0.28); net.position.copy(cust).add(new THREE.Vector3(-0.28, 0.44, 0.5));
   const custGlow = sprite(glowTex, new THREE.Color(ORANGE), 1.1); custGlow.position.copy(cust);
+  // the customer's site scales about the firewall: site sits at the firewall, siteInner undoes that offset,
+  // so everything inside keeps its world coordinates at scale 1
+  const site = new THREE.Group(), siteInner = new THREE.Group();
+  site.position.copy(cust); siteInner.position.copy(cust).negate(); site.add(siteInner); scene.add(site);
+  [fw, lap, phn, net, custGlow].forEach((m) => siteInner.add(m));
 
   // points the stage keeps in view: the cloud's outline, and the test cluster around the firewall
   const keepCloud = [];
@@ -262,7 +272,8 @@ export function mspScene(ctx) {
     for (let i = 0; i < n; i += 3) { const p = pts[i], q = p[0] * d.x + p[1] * d.y + p[2] * d.z; if (q > bd) { bd = q; best = p; } }
     keepCloud.push(new THREE.Vector3(...best).multiplyScalar(CLOUD.s).add(C));
   }
-  const keepTest = [...keepCloud, ...[fw, lap, phn, net].flatMap((s) => [s.position.clone().add(new THREE.Vector3(0, s.scale.y * 0.6, 0)), s.position.clone().add(new THREE.Vector3(0, -s.scale.y * 0.6, 0))])];
+  const clusterPts = (k) => [fw, lap, phn, net].flatMap((s) => [0.6, -0.6].map((e) => s.position.clone().sub(cust).multiplyScalar(k).add(cust).add(new THREE.Vector3(0, s.scale.y * e * k, 0))));
+  const keepTest = [...keepCloud, ...clusterPts(1)], keepTestWide = [...keepCloud, ...clusterPts(TEST_SCALE)];
   let tall = false;
 
   const tube = (pointsArr, color, s, radius = 0.006, speed = 1.4) => {
@@ -284,6 +295,7 @@ export function mspScene(ctx) {
   const blocked = tube([phn.position.clone(), mid(phn.position, fw.position, 0.05), fw.position.clone()], ORANGE, 0.5, 0.006, 1.0);
   blocked.mat.uniforms.uStop.value = 0.86;
   const ripple = flat(new THREE.RingGeometry(0.97, 1.0, 96), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 0);
+  [allowed.mesh, blocked.mesh, ripple].forEach((m) => siteInner.add(m));
   const docs = [0, 1, 2].map(() => sprite(iconTex.doc, new THREE.Color(0xffffff), 0.3));
 
   /* deep-space dust for depth */
@@ -305,14 +317,17 @@ export function mspScene(ctx) {
       { text: 'Your customer', at: (t, v) => v.copy(cust).add(tmp.set(0, 0.42, 0)), alpha: (t) => smooth(3.4, 4.0, t) * (1 - smooth(5.0, 5.4, t)) },
       { text: 'VALO engineering', tone: 'accent', at: (t, v) => v.copy(head.position).add(tmp.set(0, 0.35, 0)), alpha: (t) => smooth(6.2, 6.8, t) * (1 - smooth(8.4, 8.9, t)) },
       { text: 'Inside your process', tone: 'accent', at: (t, v) => v.set(C.x, C.y - 0.8, C.z + 0.3), alpha: (t) => smooth(9.0, 9.6, t) * (1 - smooth(10.6, 11.0, t)) },
-      { text: 'Staff traffic: allowed', tone: 'ok', at: (t, v) => v.copy(lap.position).add(tmp.set(0.1, 0.3, 0)), alpha: (t) => smooth(12.0, 12.6, t) * (1 - smooth(16.0, 16.4, t)) },
-      { text: 'Guest: blocked', tone: 'stop', at: (t, v) => v.copy(phn.position).add(tmp.set(0.1, -0.12, 0)), alpha: (t) => smooth(13.0, 13.6, t) * (1 - smooth(16.0, 16.4, t)) },
-      { text: 'Rollback ready', at: (t, v) => v.copy(fw.position).add(tmp.set(-0.2, 0.42, 0)), alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
+      { text: 'Staff traffic: allowed', tone: 'ok', at: (t, v) => lap.getWorldPosition(v).add(tmp.set(0.1, 0.3, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(12.0, 12.6, t) * (1 - smooth(16.0, 16.4, t)) },
+      { text: 'Guest: blocked', tone: 'stop', at: (t, v) => phn.getWorldPosition(v).add(tmp.set(0.1, -0.12, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(13.0, 13.6, t) * (1 - smooth(16.0, 16.4, t)) },
+      { text: 'Rollback ready', at: (t, v) => fw.getWorldPosition(v).add(tmp.set(-0.2, 0.42, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
       { text: 'Handed to your team', tone: 'ok', at: (t, v) => v.set(C.x + 0.9, C.y - 1.0, C.z + 0.9), alpha: (t) => smooth(17.9, 18.4, t) * (1 - smooth(20.6, 21.1, t)) }
     ],
     fade: (t) => shotFade(SHOTS, t),
     update(t) {
       renderer.getDrawingBufferSize(size);
+      tall = size.x < size.y;
+      // the cut into the test step hides the switch to the enlarged site, and the cut out of it hides the switch back
+      site.scale.setScalar(!tall && t >= SHOTS[2] && t < SHOTS[3] ? TEST_SCALE : 1);
       const u = cMat.uniforms;
       u.uTime.value = t; u.uScale.value = size.y * (small ? 0.018 : 0.0145);
       u.uForm.value = 0.08 + 0.92 * smooth(0.0, 2.9, t);
@@ -383,7 +398,7 @@ export function mspScene(ctx) {
       shotCamera(SHOTS, tall ? SHOT_LIST_TALL : SHOT_LIST, t, out);
       // the whole cloud stays below the navigation bar; in the test, the firewall stays above the headline too
       const testing = t >= SHOTS[2] && t < SHOTS[3];
-      out.keep = testing ? keepTest : keepCloud;
+      out.keep = testing ? (tall ? keepTest : keepTestWide) : keepCloud;
       out.keepMode = testing ? 'band' : 'top';
     }
   };
