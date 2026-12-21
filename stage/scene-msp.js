@@ -308,14 +308,27 @@ export function mspScene(ctx) {
   const size = new THREE.Vector2(), tmp = new THREE.Vector3();
   // Anchor a label beside an icon on screen (side 1 = right, -1 = left), clear of the icon at any size.
   // halfW is half the label's width in CSS pixels; the label hangs from its anchor, so it drops by half its height.
-  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3();
-  const beside = (icon, side, halfW, v) => {
+  // With a `flip` state object, the label moves to the icon's other side when its own side has no room
+  // inside the site's 16px gutter (narrow phones), and moves back once there is room again.
+  const EDGE = 16;
+  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), ndc = new THREE.Vector3();
+  const beside = (icon, side, halfW, v, flip) => {
     const cam = ctx.camera; icon.getWorldPosition(v);
-    const px = 2 * v.distanceTo(cam.position) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / Math.max(1, renderer.domElement.clientHeight);
+    const W = renderer.domElement.clientWidth, H = Math.max(1, renderer.domElement.clientHeight);
+    const px = 2 * v.distanceTo(cam.position) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / H;
     camRight.setFromMatrixColumn(cam.matrixWorld, 0); camUp.setFromMatrixColumn(cam.matrixWorld, 1);
     const iconHalf = icon.scale.y * site.scale.x * 0.5 / px;
-    return v.addScaledVector(camRight, side * (iconHalf * 0.7 + 10 + halfW) * px).addScaledVector(camUp, -13 * px);
+    const off = iconHalf * 0.7 + 10 + halfW;
+    if (flip) {
+      const cx = (ndc.copy(v).project(cam).x + 1) / 2 * W;
+      const room = (s) => s < 0 ? cx - off - halfW : W - (cx + off + halfW);
+      if (room(flip.side) < EDGE && room(-flip.side) > room(flip.side)) flip.side = -flip.side;
+      else if (flip.side !== side && room(side) > EDGE + 8) flip.side = side;
+      side = flip.side;
+    }
+    return v.addScaledVector(camRight, side * off * px).addScaledVector(camUp, -13 * px);
   };
+  const rollbackSide = { side: -1 }; // reset outside the test step, so each pass decides afresh
   const cam = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 36, shift: 0 };
   const showTube = (tb, a) => { tb.mat.uniforms.uActive.value = a; tb.mesh.visible = a > 0.01; };
 
@@ -330,7 +343,7 @@ export function mspScene(ctx) {
       { text: 'Inside your process', tone: 'accent', at: (t, v) => v.set(C.x, C.y - 0.8, C.z + 0.3), alpha: (t) => smooth(9.0, 9.6, t) * (1 - smooth(10.6, 11.0, t)) },
       { text: 'Staff traffic: allowed', tone: 'ok', at: (t, v) => lap.getWorldPosition(v).add(tmp.set(0.1, 0.3, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(12.0, 12.6, t) * (1 - smooth(16.0, 16.4, t)) },
       { text: 'Guest: blocked', tone: 'stop', at: (t, v) => beside(phn, 1, 74, v), alpha: (t) => smooth(13.0, 13.6, t) * (1 - smooth(16.0, 16.4, t)) },
-      { text: 'Rollback ready', at: (t, v) => beside(fw, -1, 70, v), alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
+      { text: 'Rollback ready', at: (t, v) => { if (t < 14 || t > 16.5) rollbackSide.side = -1; return beside(fw, -1, 70, v, rollbackSide); }, alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
       { text: 'Handed to your team', tone: 'ok', at: (t, v) => v.set(C.x + 0.9, C.y - 1.0, C.z + 0.9), alpha: (t) => smooth(17.9, 18.4, t) * (1 - smooth(20.6, 21.1, t)) }
     ],
     fade: (t) => shotFade(SHOTS, t),
