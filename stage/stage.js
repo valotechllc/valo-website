@@ -184,6 +184,35 @@ export function createStage(container, factories, opts = {}) {
   const parallax = { x: 0, y: 0, tx: 0, ty: 0 };
   const v3 = new THREE.Vector3();
 
+  // Top of the hero text (eyebrow and headline) in stage pixels, wherever it sits at this screen size.
+  function textTopPx() {
+    if (opts.textTop) { const r = opts.textTop.getBoundingClientRect(), c = container.getBoundingClientRect(); if (r.height) return r.top - c.top; }
+    return height * 0.46;
+  }
+
+  // A scene can list points (shot.keep) that must stay between the navigation bar and the headline.
+  // 'band' pulls the camera back until they fit, then shifts the lens; 'top' only lowers the view so
+  // nothing in the list sits under the navigation bar. Returns the lens shift to use.
+  function keepInView(shift) {
+    const nTop = 1 - 2 * (opts.keepTop ?? 86) / height, nBot = 1 - 2 * (textTopPx() - 24) / height;
+    const room = nTop - nBot, band = shot.keepMode !== 'top';
+    const f = camera.projectionMatrix.elements[5];
+    const range = () => {
+      camera.updateMatrixWorld();
+      let lo = Infinity, hi = -Infinity;
+      for (const p of shot.keep) { v3.copy(p).applyMatrix4(camera.matrixWorldInverse); const y = f * v3.y / Math.max(0.05, -v3.z); if (y < lo) lo = y; if (y > hi) hi = y; }
+      return [lo, hi];
+    };
+    let [lo, hi] = range();
+    for (let i = 0; band && room > 0 && i < 4 && hi - lo > room * 0.98; i++) {
+      camera.position.sub(shot.target).multiplyScalar(Math.min(1.6, (hi - lo) / (room * 0.98))).add(shot.target);
+      [lo, hi] = range();
+    }
+    if (hi + shift > nTop) return nTop - hi;
+    if (band && lo + shift < nBot) return nBot - lo;
+    return shift;
+  }
+
   function resize() {
     const r = container.getBoundingClientRect();
     width = Math.max(2, Math.round(r.width)); height = Math.max(2, Math.round(r.height));
@@ -203,6 +232,7 @@ export function createStage(container, factories, opts = {}) {
     film.update(t);
     const aspect = width / height;
     shot.aspect = aspect;
+    shot.keep = null; shot.keepMode = null;
     film.camera(t, shot);
     camera.aspect = aspect;
     // Portrait screens: widen the vertical field of view within reason, then dolly back to keep the composition.
@@ -221,7 +251,8 @@ export function createStage(container, factories, opts = {}) {
     camera.lookAt(shot.target);
     camera.updateProjectionMatrix();
     // Lens shift: keep the subject above the headline.
-    const shift = (aspect < 1 ? (opts.shiftPortrait ?? 0.36) : (opts.shift ?? 0.3)) + (shot.shift || 0);
+    let shift = (aspect < 1 ? (opts.shiftPortrait ?? 0.36) : (opts.shift ?? 0.3)) + (shot.shift || 0);
+    if (shot.keep && shot.keep.length) shift = keepInView(shift);
     camera.projectionMatrix.elements[9] = -shift;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     camera.updateMatrixWorld();
@@ -236,8 +267,7 @@ export function createStage(container, factories, opts = {}) {
     if (labelEls.length) {
       const placed = [];
       // Labels stay above the top of the hero text (eyebrow and headline), wherever it sits at this screen size.
-      let textTop = height * 0.46;
-      if (opts.textTop) { const r = opts.textTop.getBoundingClientRect(), c = container.getBoundingClientRect(); if (r.height) textTop = r.top - c.top; }
+      const textTop = textTopPx();
       film.labels.forEach((l, i) => {
         const el = labelEls[i];
         l.at(t, v3); v3.project(camera);

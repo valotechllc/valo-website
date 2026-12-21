@@ -23,11 +23,14 @@ const SHOT_LIST = [
   [[0.0, 2.0, 8.6], [0.3, 1.95, 7.7], [0.0, 1.5, 0.0], [0.15, 1.5, 0.2], 38, 0.0],
   // engineer: round to the side; VALO's stream comes in from behind the cloud
   [[-6.4, 2.9, 2.4], [-5.6, 2.6, 0.9], [0.6, 1.8, -2.4], [0.4, 1.75, -1.4], 38, 0.0],
-  // test: close on the customer, the cloud glowing behind; lifted clear of the headline
-  [[6.3, 2.25, 5.9], [5.6, 2.1, 5.3], [2.0, 0.98, 1.75], [2.2, 0.95, 2.0], 36, 0.2],
+  // test (wide screens): side on, the MSP's cloud on the left and the customer's firewall on the right
+  [[-5.0, 2.65, 7.6], [-4.37, 2.55, 7.64], [1.22, 1.35, 1.1], [1.22, 1.35, 1.1], 36, 0.0],
   // hand over: the grand wide shot, every customer connected to the MSP
   [[0.0, 1.6, 10.6], [0.0, 1.7, 9.5], [0.0, 1.55, 0.0], [0.0, 1.55, 0.0], 40, 0.0]
 ];
+// Tall screens have room above the headline, so the test shot stacks the cloud above the customer instead.
+const SHOT_LIST_TALL = SHOT_LIST.map((s, i) => i !== 2 ? s
+  : [[6.3, 2.25, 5.9], [5.6, 2.1, 5.3], [2.0, 0.98, 1.75], [2.2, 0.95, 2.0], 36, 0.2]);
 
 /* ---------- textures ---------- */
 function texGlow(THREE) {
@@ -251,6 +254,17 @@ export function mspScene(ctx) {
   const net = sprite(iconTex.globe, new THREE.Color(0xffffff), 0.28); net.position.copy(cust).add(new THREE.Vector3(-0.28, 0.44, 0.5));
   const custGlow = sprite(glowTex, new THREE.Color(ORANGE), 1.1); custGlow.position.copy(cust);
 
+  // points the stage keeps in view: the cloud's outline, and the test cluster around the firewall
+  const keepCloud = [];
+  for (let k = 0; k < 26; k++) {
+    const d = new THREE.Vector3(Math.cos(k * 2.4) * Math.sqrt(1 - ((k + 0.5) / 26 * 2 - 1) ** 2), (k + 0.5) / 26 * 2 - 1, Math.sin(k * 2.4) * Math.sqrt(1 - ((k + 0.5) / 26 * 2 - 1) ** 2));
+    let best = pts[0], bd = -Infinity;
+    for (let i = 0; i < n; i += 3) { const p = pts[i], q = p[0] * d.x + p[1] * d.y + p[2] * d.z; if (q > bd) { bd = q; best = p; } }
+    keepCloud.push(new THREE.Vector3(...best).multiplyScalar(CLOUD.s).add(C));
+  }
+  const keepTest = [...keepCloud, ...[fw, lap, phn, net].flatMap((s) => [s.position.clone().add(new THREE.Vector3(0, s.scale.y * 0.6, 0)), s.position.clone().add(new THREE.Vector3(0, -s.scale.y * 0.6, 0))])];
+  let tall = false;
+
   const tube = (pointsArr, color, s, radius = 0.006, speed = 1.4) => {
     const curve = new THREE.CatmullRomCurve3(pointsArr); const len = curve.getLength();
     const mat = pulseMaterial(THREE, color, s, len); mat.uniforms.uSpeed.value = speed;
@@ -317,8 +331,8 @@ export function mspScene(ctx) {
       rMat.uniforms.uPulse.value = 0.55 + 1.1 * smooth(19.0, 20.0, t);
       rMat.uniforms.uBase.value = 1 + 0.6 * flare;
       const reach = smooth(3.6, 4.6, t);
-      shotCamera(SHOTS, SHOT_LIST, t, cam);
-      // the test close-up keeps the edge icons quiet so the firewall reads first
+      shotCamera(SHOTS, tall ? SHOT_LIST_TALL : SHOT_LIST, t, cam);
+      // the test shot keeps the edge icons quiet so the firewall reads first
       const quiet = 1 - 0.85 * smooth(10.6, 11.4, t) * (1 - smooth(16.0, 16.8, t));
       icons.forEach((s, i) => { s.material.opacity = reach * quiet * s.userData.base * (0.85 + 0.15 * Math.sin(t * 1.3 + i)) * (1 + 0.8 * smooth(19.0, 20.0, t)) * smooth(5.0, 9.0, s.position.distanceTo(cam.pos)); });
 
@@ -365,7 +379,12 @@ export function mspScene(ctx) {
       dMat.uniforms.uTime.value = t; dMat.uniforms.uScale.value = size.y * 0.01;
     },
     camera(t, out) {
-      shotCamera(SHOTS, SHOT_LIST, t, out);
+      tall = out.aspect < 1;
+      shotCamera(SHOTS, tall ? SHOT_LIST_TALL : SHOT_LIST, t, out);
+      // the whole cloud stays below the navigation bar; in the test, the firewall stays above the headline too
+      const testing = t >= SHOTS[2] && t < SHOTS[3];
+      out.keep = testing ? keepTest : keepCloud;
+      out.keepMode = testing ? 'band' : 'top';
     }
   };
 }
