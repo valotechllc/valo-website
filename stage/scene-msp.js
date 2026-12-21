@@ -29,9 +29,10 @@ const SHOT_LIST = [
   // hand over: the grand wide shot, every customer connected to the MSP
   [[0.0, 1.6, 10.6], [0.0, 1.7, 9.5], [0.0, 1.55, 0.0], [0.0, 1.55, 0.0], 40, 0.0]
 ];
-// Tall screens have room above the headline, so the test shot stacks the cloud above the customer instead.
+// Tall screens: a tighter lens from the customer's side, so the firewall test reads on a phone,
+// with the cloud stacked above and behind it (found by a search like the wide shot's, over phone and tablet sizes)
 const SHOT_LIST_TALL = SHOT_LIST.map((s, i) => i !== 2 ? s
-  : [[6.3, 2.55, 5.9], [5.6, 2.4, 5.3], [2.0, 1.28, 1.75], [2.2, 1.25, 2.0], 36, 0.2]);
+  : [[6.66, 1.68, 3.47], [6.25, 1.67, 3.67], [1.96, 1.38, 1.76], [1.96, 1.38, 1.76], 22, 0.0]);
 // On wide screens the customer's test cluster grows by this much for the test step, so it reads beside the cloud.
 const TEST_SCALE = 1.7;
 
@@ -305,6 +306,16 @@ export function mspScene(ctx) {
   const dMat = pointsMaterial(THREE); dMat.uniforms.uFog.value = 0.02; scene.add(new THREE.Points(dGeo, dMat));
 
   const size = new THREE.Vector2(), tmp = new THREE.Vector3();
+  // Anchor a label beside an icon on screen (side 1 = right, -1 = left), clear of the icon at any size.
+  // halfW is half the label's width in CSS pixels; the label hangs from its anchor, so it drops by half its height.
+  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3();
+  const beside = (icon, side, halfW, v) => {
+    const cam = ctx.camera; icon.getWorldPosition(v);
+    const px = 2 * v.distanceTo(cam.position) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / Math.max(1, renderer.domElement.clientHeight);
+    camRight.setFromMatrixColumn(cam.matrixWorld, 0); camUp.setFromMatrixColumn(cam.matrixWorld, 1);
+    const iconHalf = icon.scale.y * site.scale.x * 0.5 / px;
+    return v.addScaledVector(camRight, side * (iconHalf * 0.7 + 10 + halfW) * px).addScaledVector(camUp, -13 * px);
+  };
   const cam = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 36, shift: 0 };
   const showTube = (tb, a) => { tb.mat.uniforms.uActive.value = a; tb.mesh.visible = a > 0.01; };
 
@@ -318,8 +329,8 @@ export function mspScene(ctx) {
       { text: 'VALO engineering', tone: 'accent', at: (t, v) => v.copy(head.position).add(tmp.set(0, 0.35, 0)), alpha: (t) => smooth(6.2, 6.8, t) * (1 - smooth(8.4, 8.9, t)) },
       { text: 'Inside your process', tone: 'accent', at: (t, v) => v.set(C.x, C.y - 0.8, C.z + 0.3), alpha: (t) => smooth(9.0, 9.6, t) * (1 - smooth(10.6, 11.0, t)) },
       { text: 'Staff traffic: allowed', tone: 'ok', at: (t, v) => lap.getWorldPosition(v).add(tmp.set(0.1, 0.3, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(12.0, 12.6, t) * (1 - smooth(16.0, 16.4, t)) },
-      { text: 'Guest: blocked', tone: 'stop', at: (t, v) => phn.getWorldPosition(v).add(tmp.set(0.1, -0.12, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(13.0, 13.6, t) * (1 - smooth(16.0, 16.4, t)) },
-      { text: 'Rollback ready', at: (t, v) => fw.getWorldPosition(v).add(tmp.set(-0.2, 0.42, 0).multiplyScalar(site.scale.x)), alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
+      { text: 'Guest: blocked', tone: 'stop', at: (t, v) => beside(phn, 1, 74, v), alpha: (t) => smooth(13.0, 13.6, t) * (1 - smooth(16.0, 16.4, t)) },
+      { text: 'Rollback ready', at: (t, v) => beside(fw, -1, 70, v), alpha: (t) => smooth(14.5, 15.1, t) * (1 - smooth(16.0, 16.4, t)) },
       { text: 'Handed to your team', tone: 'ok', at: (t, v) => v.set(C.x + 0.9, C.y - 1.0, C.z + 0.9), alpha: (t) => smooth(17.9, 18.4, t) * (1 - smooth(20.6, 21.1, t)) }
     ],
     fade: (t) => shotFade(SHOTS, t),
