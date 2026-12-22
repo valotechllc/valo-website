@@ -21,10 +21,11 @@ They look like stylised 3D product renders, not filmed or studio-rendered footag
 | File | Used for | Origin / licence | Notes |
 |---|---|---|---|
 | `media/migration-poster.webp`, `media/migration-poster-portrait.webp` | Hero fallback posters | Rendered from `stage/scene-migration.js` (v2, rulebase scene) at t = 2.5 s | Re-render with `?capture` if the scene changes. |
-| `media/card-migration.webp`, `card-segmentation.webp`, `card-assessment.webp`, `card-msp.webp` | Service gallery cards | Rendered from the four `stage/scene-*.js` files | Same. |
-| `media/msp-feature.webp` | MSP feature background | Rendered from `stage/scene-msp.js` | Same. |
+| `media/card-migration.webp`, `card-segmentation.webp`, `card-assessment.webp` | Service gallery cards | Rendered from the `stage/scene-*.js` files | Same. |
 | `me.jpg` | Founder section | Owner-supplied | |
 | Certification and partner badges | Footer, procurement | Issuer marks | Existing usage, unchanged. |
+
+Removed on 22 Dec 2026 because no page used them: `media/card-msp.webp`, `media/msp-feature.webp`, `media/msp-portfolio.mp4`, `media/msp-portfolio-mobile.mp4`, `media/msp-portfolio-mobile.webp` and `stage/msp-feature.js` (the earlier MSP film and its player). They remain in git history.
 
 All in-scene text (config extracts, findings, the roadmap, the handover document, "YOUR MSP") is synthetic and labelled illustrative where it could be mistaken for real data. The engineering chapter's inline SVG is labelled "Illustrative".
 

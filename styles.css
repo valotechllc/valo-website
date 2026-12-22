@@ -1740,7 +1740,8 @@ nav.topnav, nav.topnav.scrolled {
 }
 main { padding-top: 0; }
 .nav-inner { min-height: 72px; }
-.brand-logo { height: 38px; }
+.brand-logo { height: 44px; }
+@media (max-width: 640px) { .brand-logo { height: 40px; } }
 .nav-links { gap: 30px; }
 .nav-links a {
   display: inline-block;
