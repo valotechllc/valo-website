@@ -345,7 +345,7 @@ export function mspScene(ctx) {
   return {
     duration: L,
     floor: { tile: 1.2, base: 0x03060d, reflect: 0.55 },
-    chapters: [{ start: 0, label: 'Request' }, { start: 5.5, label: 'Engineer' }, { start: 11, label: 'Test' }, { start: 16.5, label: 'Hand over' }],
+    chapters: [{ start: 0, label: 'Scope' }, { start: 5.5, label: 'Engineer' }, { start: 11, label: 'Validate' }, { start: 16.5, label: 'Hand over' }],
     labels: [
       { text: 'Your MSP', at: (t, v) => v.set(C.x, C.y - 0.78, C.z + 0.5), alpha: (t) => smooth(2.6, 3.4, t) * (1 - smooth(5.0, 5.4, t)) + smooth(18.4, 19.0, t) * (1 - smooth(21.3, 21.7, t)) },
       { text: 'Your customer', at: (t, v) => v.copy(cust).add(tmp.set(0, 0.42, 0)), alpha: (t) => smooth(3.4, 4.0, t) * (1 - smooth(5.0, 5.4, t)) },
