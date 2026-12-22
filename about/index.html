@@ -131,7 +131,12 @@
   <!-- FOUNDER BIO -->
   <section style="background: var(--bg-elev); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);">
     <div class="container">
-      <div class="reveal" style="display: grid; grid-template-columns: 220px 1fr; gap: 48px; align-items: start; max-width: 860px;">
+      <style>
+        /* Same layout as the Leadership page: photo beside the bio, stacked on phones */
+        .founder-layout { display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px;align-items:start;max-width:860px; }
+        @media(max-width:720px) { .founder-layout { grid-template-columns:1fr;gap:24px; } }
+      </style>
+      <div class="reveal founder-layout">
         <div>
           <img
             src="/me.jpg"
