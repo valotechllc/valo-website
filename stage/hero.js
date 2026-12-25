@@ -63,8 +63,8 @@ if (hero && media && webglAvailable()) {
   const showService = (i) => {
     const s = SERVICES[i];
     const swap = () => {
-      fields.title.textContent = s.title;
-      fields.sub.textContent = s.sub;
+      if (fields.title) fields.title.textContent = s.title;
+      if (fields.sub) fields.sub.textContent = s.sub;
       fields.cta.textContent = s.cta[0];
       fields.cta.setAttribute('href', s.cta[1]);
       hero.classList.toggle('is-light', !!s.light);
