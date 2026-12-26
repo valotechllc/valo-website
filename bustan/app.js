@@ -18,8 +18,8 @@ const max=(a={},b={})=>{const o={...a};for(const k in b)o[k]=Math.max(+o[k]||0,+
 // An early version saved "by heart" for ayah 4 as "112:31" (index 3 with a 1 after it). Move those to the right ayah.
 const mend=A=>{const o={};for(const k in A){const m=k.match(/^(\d+):(\d)1$/),q=m?m[1]+':'+(+m[2]+1):k;o[q]=Math.max(o[q]||0,+A[k]||0)}return o};
 // P is the profile {at,name,full,face,color,photo}. Unlike progress it can change both ways, so the newest one wins whole.
-const merge=(a,b)=>{const P=(b.P?.at||0)>(a.P?.at||0)?b.P:a.P||{};return {id:a.id,P:{...P},name:String(P.name||a.name||b.name||'').slice(0,16),face:P.face||a.face||b.face,L:max(a.L,b.L),W:max(a.W,b.W),A:mend(max(a.A,b.A)),T:max(a.T,b.T),V:max(a.V,b.V),B:max(a.B,b.B),G:max(a.G,b.G),C:max(a.C,b.C)}};
-const fresh=(id,name,face)=>({id,name,face,L:{},W:{},A:{},T:{},V:{},B:{},G:{},C:{},P:{}});
+const merge=(a,b)=>{const P=(b.P?.at||0)>(a.P?.at||0)?b.P:a.P||{};return {id:a.id,P:{...P},name:String(P.name||a.name||b.name||'').slice(0,16),face:P.face||a.face||b.face,L:max(a.L,b.L),W:max(a.W,b.W),A:mend(max(a.A,b.A)),T:max(a.T,b.T),V:max(a.V,b.V),B:max(a.B,b.B),G:max(a.G,b.G),C:max(a.C,b.C),R:max(a.R,b.R)}};
+const fresh=(id,name,face)=>({id,name,face,L:{},W:{},A:{},T:{},V:{},B:{},G:{},C:{},R:{},P:{}});
 for(const id in S.kids){S.kids[id]={...fresh(id,'',''),...S.kids[id]};S.kids[id].A=mend(S.kids[id].A)} // progress saved by an earlier version still loads
 const isTeen=(k=me())=>(k.G.teen||0)>(k.G.young||0),setAge=(k,t)=>{k.G[t?'teen':'young']=Date.now()};
 async function push(id){
@@ -36,7 +36,7 @@ let timer;const save=()=>{local();const id=S.cur;clearTimeout(timer);timer=setTi
       const m=S.kids[d.id]?merge(S.kids[d.id],r):merge(r,r);S.kids[d.id]=m;});
     S.sent??={};if(!s.metadata?.fromCache)Object.keys(S.kids).forEach(id=>{const d=s.docs.find(x=>x.id===id);
       if(d)S.sent[id]=1;else if(S.sent[id]){delete S.kids[id];if(S.cur===id){S.cur=null;people()}return} // removed on another device
-      if(!d||(S.kids[id].P.at||0)>(d.data().P?.at||0)||['L','W','A','T','V','B','G','C'].some(k=>Object.keys(S.kids[id][k]).some(n=>(S.kids[id][k][n]||0)>((d.data()[k]||{})[n]||0))))setTimeout(()=>push(id),500)});
+      if(!d||(S.kids[id].P.at||0)>(d.data().P?.at||0)||['L','W','A','T','V','B','G','C','R'].some(k=>Object.keys(S.kids[id][k]).some(n=>(S.kids[id][k][n]||0)>((d.data()[k]||{})[n]||0))))setTimeout(()=>push(id),500)});
     local();if(first&&Object.keys(S.kids).length&&!$('#nm')?.value)people();
   },e=>console.warn(e));
 }catch(e){console.warn(e)}})();
@@ -155,7 +155,7 @@ function readBackup(t){ // throws on anything that is not a Bustan backup; keeps
   const nums=m=>{const q={};for(const k of Object.keys(m||{}))if(/^[\w:-]{1,24}$/.test(k)&&k!=='__proto__'&&Number.isFinite(m[k])&&m[k]>=0)q[k]=m[k];return q},str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
   const kids=[],ph={};
   for(const id of Object.keys(o.kids)){const k=o.kids[id];if(!/^\w{1,24}$/.test(id)||id==='__proto__'||!k||typeof k.name!=='string'||!k.name)continue;const P=k.P||{};
-    const face=FACES.includes(k.face)?k.face:FACES[0],out=fresh(id,str(k.name,16),face);for(const f of['L','W','A','T','V','B','G','C'])out[f]=nums(k[f]);
+    const face=FACES.includes(k.face)?k.face:FACES[0],out=fresh(id,str(k.name,16),face);for(const f of['L','W','A','T','V','B','G','C','R'])out[f]=nums(k[f]);
     out.P=P.at>0?{at:+P.at,name:str(P.name,16)||out.name,full:str(P.full,40),face:FACES.includes(P.face)?P.face:face,color:COLORS[P.color]?P.color:'green',photo:str(P.photo,64)}:{};kids.push(out);
     const c=o.ph?.[id];if(typeof c?.d==='string'&&c.d.length<4e5&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(c.d))ph[id]={d:c.d,id:str(c.id,64),only:!!c.only}}
   if(!kids.length)throw Error('empty');return{kids,ph,made:+o.made||0};
@@ -177,46 +177,57 @@ function backup(b=home){
 }
 
 /* ---------- garden ---------- */
-const nextBed=()=>{let b=BEDS.findIndex(b=>b.some(l=>lv(l.id)<3));return b<0?Math.random()*7|0:b};
+/* Lessons open in order. A lesson is finished when its certificate is earned, which takes PASSES good tries.
+   Whatever a learner had already met or finished stays open, and a grown-up can open everything. */
+const PASSES=2,free=(k=me())=>(k.G.open||0)>(k.G.order||0),got=k=>!!me().C[k];
+const bedOpen=b=>b===0||free()||got('L'+(b-1))||got('L'+b)||BEDS[b].every(l=>lv(l.id)>0);
+const nextBed=()=>{const b=BEDS.findIndex((_,b)=>!got('L'+b));return b<0?Math.random()*7|0:b};
+const STAGE={join:['L1','Finish letters 5 to 8 first'],marks:['join','Finish Join letters first'],read:['marks','Finish Vowel marks first'],qw:['read','Finish Read words first'],race:['L1','Finish letters 5 to 8 first']};
+const stageOpen=g=>free()||got(STAGE[g][0])||got(g)||g==='qw'&&Object.keys(me().V).length>0||g==='race'&&me().B.race>0;
+const sDone=s=>got('s'+s.n),sOpen=s=>{const i=QURAN.indexOf(s);return i===0||free()||sDone(s)||sDone(QURAN[i-1])||heart(s)>0};
 const known=()=>LETTERS.filter(l=>lv(l.id)>0);
-const nextSura=()=>QURAN.find(s=>s.v.some((_,i)=>(me().A[s.n+':'+(i+1)]||0)<2))||QURAN[0];
+const nextSura=()=>QURAN.find(s=>!sDone(s))||QURAN[Math.random()*QURAN.length|0];
+const lock='<svg class="lk" viewBox="0 0 24 24" aria-label="Locked"><path d="M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z"/></svg>';
 function plan(){ // the three steps for today
-  const k=me(),b=nextBed(),left=LETTERS.some(l=>lv(l.id)<3),su=nextSura(),n=known().length;
-  const learn=left?[BEDS[b].map(l=>l.ch).join(' '),()=>lesson(b),1]:['Quran words',qwords];
-  const games=left&&n<8?[['Find it',()=>quiz(b)],['Pairs',()=>pairs(b)]]:[['60-second race',race],['Join letters',joinGame],['Read words',readGame],['Find it',()=>quiz(b)]];
+  const k=me(),b=nextBed(),left=BEDS.some((_,b)=>!got('L'+b)),su=nextSura();
+  const up=[['join','Join letters',joinGame],['marks','Vowel marks',marks],['read','Read words',readGame]].find(x=>!got(x[0]));
+  const learn=left?[BEDS[b].map(l=>l.ch).join(' '),()=>lesson(b),1]:up&&stageOpen(up[0])?[up[1],up[2]]:['Quran words',qwords];
+  const games=[['Find it',()=>quiz(b)],['Pairs',()=>pairs(b)],...[['race','60-second race',race],['join','Join letters',joinGame],['read','Read words',readGame]].filter(x=>stageOpen(x[0])).map(x=>x.slice(1))];
   const g=games[(new Date().getDate()+Object.keys(k.T).length)%games.length];
-  return [['L','Learn',...learn],['G','Play',...g],['Q','Listen',SURAS[su.n][0],()=>sura(su.n)]];
+  return [['L','Learn',...learn],['G','Play',...g],['Q','Surah',SURAS[su.n][0],()=>sura(su.n)]];
 }
 function home(){
   const k=me();if(!k)return people();if(!k.G.teen&&!k.G.young)return askAge();
   sweep();
   const d=day(),done=t=>k.T[d+':'+t],teen=isTeen(),blooms=LETTERS.filter(l=>lv(l.id)>=5).length,n=known().length,vw=Object.values(k.V).filter(x=>x>=3).length;
   const st=plan(),nx=st.find(x=>!done(x[0])),ks=Object.values(S.kids).sort((a,b)=>(b.B.race||0)-(a.B.race||0));
-  const stage=[['join','Join letters','Build a word from its letters',4],['marks','Vowel marks','a, i and u',4],['read','Read words','Read it, then pick the meaning',12],['qw','Quran words',`${vw} of ${QWORDS.length} learned`,16],['race','60-second race',k.B.race?`Your best: ${k.B.race}`:'How many letters in a minute?',8]];
+  const stage=[['join','Join letters','Build a word from its letters'],['marks','Vowel marks','a, i and u'],['read','Read words','Read it, then pick the meaning'],['qw','Quran words',`${vw} of ${QWORDS.length} learned`],['race','60-second race',k.B.race?`Your best: ${k.B.race}`:'How many letters in a minute?']];
   const steps=`<h2 style="margin-bottom:10px">${nx?'Today':'All done today. Masha’Allah!'}</h2><div class="steps">${st.map(x=>`<button data-s="${x[0]}" class="${done(x[0])?'done':''}">${done(x[0])?'Done: ':''}${x[1]}<small ${x[4]?'class="ar" style="font-size:20px"':''}>${x[2]}</small></button>`).join('')}</div>`;
   const go=`<button class="go" id="go">${nx?(teen?'Continue':'Go!'):'Keep going'}</button>`,who=`<button class="who" id="who">${pic(k,44)}${esc(k.name)}</button>`;
   show(`${teen?`<div class="head"><div class="w"><div class="row" style="justify-content:space-between;color:var(--ink)">${who}</div><p class="ar" style="font-size:min(15vw,72px);white-space:nowrap;line-height:1.6;margin:0;max-width:none;text-align:center">${(BEDS[nextBed()]||BEDS[0]).map(l=>l.ch).join(' ')}</p><div style="text-align:center">${go}</div></div></div>`:`<div class="scene">${SCENE}<div class="w">${who}${go}</div></div>`}
   <div class="w">${steps}
-  <h2>${teen?'1. The alphabet':'Your garden'}</h2><p class="soft">${blooms} of 28 letters learned. Arabic goes from right to left.</p>
-  ${teen?`<div class="sets">${BEDS.map((ls,i)=>`<button data-b="${i}" class="ar" aria-label="Letters ${ls.map(l=>l.name).join(', ')}">${ls.map(l=>`<span class="${lv(l.id)>=5?'g5':lv(l.id)?'g1':''}">${l.ch}</span>`).join('')}</button>`).join('')}</div>`
-   :BEDS.map((ls,i)=>`<button class="bed" data-b="${i}" aria-label="Letters ${ls.map(l=>l.name).join(', ')}"><span class="p">${ls.map(l=>plant(l,lv(l.id))).join('')}</span></button>`).join('')}
+  <h2>${teen?'1. The alphabet':'Your garden'}</h2><p class="soft">${blooms} of 28 letters learned. Arabic goes from right to left.${BEDS.every((_,i)=>bedOpen(i))?'':` Pass each set ${PASSES} times to open the next one.`}</p>
+  ${teen?`<div class="sets">${BEDS.map((ls,i)=>`<button data-b="${i}" class="ar" ${bedOpen(i)?'':'disabled'} aria-label="Letters ${ls.map(l=>l.name).join(', ')}${bedOpen(i)?'':', locked'}">${ls.map(l=>`<span class="${lv(l.id)>=5?'g5':lv(l.id)?'g1':''}">${l.ch}</span>`).join('')}</button>`).join('')}</div>`
+   :BEDS.map((ls,i)=>`<button class="bed" data-b="${i}" ${bedOpen(i)?'':'disabled'} aria-label="Letters ${ls.map(l=>l.name).join(', ')}${bedOpen(i)?'':', locked'}"><span class="p">${ls.map(l=>plant(l,lv(l.id))).join('')}</span></button>`).join('')}
   ${blooms<28?'<p style="margin:14px 0 26px"><button class="b" id="check">I know some already: check me</button></p>':'<br>'}
-  <h2>${teen?'2. Reading':'Start reading'}</h2>${stage.map(x=>`<button class="sura" data-g="${x[0]}"><span><b style="font-size:20px">${x[1]}</b><br><span class="soft">${n<x[3]?`Best after ${x[3]} letters. ${n} so far.`:x[2]}</span></span></button>`).join('')}
+  <h2>${teen?'2. Reading':'Start reading'}</h2>${stage.map(x=>`<button class="sura" data-g="${x[0]}" ${stageOpen(x[0])?'':'disabled'}><span><b style="font-size:20px">${x[1]}</b><br><span class="soft">${stageOpen(x[0])?x[2]+(got(x[0])?'. Finished':(k.R[x[0]]?`. Passed ${k.R[x[0]]} of ${PASSES}`:'')):STAGE[x[0]][1]}</span></span>${stageOpen(x[0])?'':lock}</button>`).join('')}
   <p style="margin-top:26px"><button class="b" id="cs" style="width:100%;min-height:60px">Certificates: ${Object.keys(k.C).filter(x=>certs()[x]).length} of ${Object.keys(certs()).length}</button></p>
   ${backupDue()?`<p class="note">${S.bk?'It has been over two weeks since the last backup.':'Progress is only saved on this device.'} <button class="b" id="bk" style="display:block;margin-top:10px;background:var(--bg)">Save my progress</button></p>`:''}
   ${ks.length>1&&ks[0].B.race?`<h2 style="margin:26px 0 6px">Family race board</h2>${ks.map(x=>`<div class="lb"><span style="display:flex;align-items:center;gap:10px">${pic(x,40)}${esc(x.name)}</span><b>${x.B.race||0}</b></div>`).join('')}`:''}</div>`,'home');
-  on('#go',()=>nx?nx[3]():(n>=8?race():quiz(nextBed())));on('[data-s]',x=>st.find(y=>y[0]===x.dataset.s)[3]());on('[data-b]',x=>bed(+x.dataset.b));on('#who',profile);on('#check',check);on('#cs',shelf);on('#bk',()=>backup());
+  on('#go',()=>nx?nx[3]():(stageOpen('race')?race():quiz(nextBed())));on('[data-s]',x=>st.find(y=>y[0]===x.dataset.s)[3]());on('[data-b]',x=>bed(+x.dataset.b));on('#who',profile);on('#check',check);on('#cs',shelf);on('#bk',()=>backup());
   const G={join:joinGame,marks,read:readGame,qw:qwords,race};on('[data-g]',x=>G[x.dataset.g]());
 }
 function askAge(){show(`<div class="w"><h1>How old is ${esc(me().name)}?</h1><p style="margin:12px 0" class="soft">This changes the look and the games. You can change it later under Grown-ups.</p><div class="row"><button class="go" data-t="0">Under 13</button><button class="go" data-t="1">13 and up</button></div></div>`);on('[data-t]',b=>{setAge(me(),b.dataset.t==='1');save();home()})}
 function bed(b){
   const gs=[['Meet the letters','Hear them and see them',lesson],['Find it','Listen and choose',quiz],['Pairs','Letter and picture',pairs],['Trace','Go over each letter',b=>trace(b)],...(isTeen()?[]:[['Balloons','Pop the right letter',balloons]])];
-  show(`<div class="w">${top('Letters '+(b*4+1)+' to '+(b*4+4))}<div class="four">${BEDS[b].map(l=>`<button class="ar" data-l="${l.id}" aria-label="${l.name}">${l.ch}</button>`).join('')}</div><div class="games">${gs.map(g=>`<button>${g[0]}<small>${g[1]}</small></button>`).join('')}</div></div>`,'home',home);
+  show(`<div class="w">${top('Letters '+(b*4+1)+' to '+(b*4+4))}<p style="margin-bottom:12px">${got('L'+b)?'Finished. Come back any time to repeat it.':`Pass Find it ${PASSES} times to finish. Passed ${me().R['L'+b]||0} of ${PASSES}.`}</p><div class="four">${BEDS[b].map(l=>`<button class="ar" data-l="${l.id}" aria-label="${l.name}">${l.ch}</button>`).join('')}</div><div class="games">${gs.map(g=>`<button>${g[0]}<small>${g[1]}</small></button>`).join('')}</div></div>`,'home',home);
   on('[data-l]',x=>{sayL(x.dataset.l);x.classList.remove('pop');x.offsetWidth;x.classList.add('pop')});
   $$('.games button').forEach((x,i)=>x.onclick=()=>gs[i][2](b));
 }
 function forms(l){const z='\u200d',nj=NOJOIN.has(l.id);return[['Start',nj?l.ch:l.ch+z],['Middle',nj?z+l.ch:z+l.ch+z],['End',z+l.ch]]}
 function lesson(b,i=0){
+  if(i===0&&b>0&&!BEDS[b].some(l=>lv(l.id))){const old=known().sort((x,y)=>(me().W[y.id]||0)-(me().W[x.id]||0));
+    if(old.length>=4)return quiz(b-1,{list:mix([...BEDS[b-1].filter(l=>lv(l.id)),...old.filter(l=>l.bed!==b-1).slice(0,3)]),end:()=>{meet(BEDS[b][0].id);lesson(b)}})}
   if(i>3){tick('L');return quiz(b)}
   const l=BEDS[b][i];meet(l.id);
   show(`<div class="w">${top(l.name,`<span class="soft">${i+1} of 4</span>`)}<button class="big pop" id="L" aria-label="Hear ${l.name}"><span class="ar">${l.ch}</span></button>
@@ -226,10 +237,16 @@ function lesson(b,i=0){
   on('#L',()=>sayL(l.id));on('#W',()=>sayW(l.id));on('#n',()=>lesson(b,i+1));
   (async()=>{const m=++run;if(await play(`audio/l/${l.id}.mp3`,m)){await wait(350);if(m===run)play(`audio/w/${l.id}.mp3`,m)}})();
 }
-function finish(msg,again,label='Play again',ce){ // ce = [certificate key, passed, what it takes]
-  if(ce?.[1])award(ce[0]);const has=ce&&me().C[ce[0]];
-  show(`<div class="w end">${isTeen()?'':`<div class="pop">${plant(LETTERS[Math.random()*28|0],5)}</div>`}<h1>Masha’Allah!</h1><p>${msg}</p>${has?`<p style="margin-top:22px"><button class="go" id="ce" style="background:var(--sun);color:#3b2a00;box-shadow:0 5px 0 #c98f00">See my certificate</button></p>`:ce?`<p class="note" style="max-width:420px;margin-inline:auto">${ce[2]} to earn the certificate.</p>`:''}<div class="row"><button class="go" id="a">${label}</button><button class="b" id="h">Done</button></div></div>`,'home',home);
-  on('#a',again);on('#h',home);on('#ce',()=>certificate(ce[0]));if(!isTeen())petals();good();
+function finish(msg,again,label='Play again',ce){ // ce = [certificate key, passed, what it takes, [next lesson's name, open it]]
+  let note='',next=null;const k=me();
+  if(ce){const c=ce[0],was=got(c),need=ce[3]?PASSES:1;
+    if(ce[1]&&!was){k.R[c]=(k.R[c]||0)+1;if(k.R[c]>=need)award(c);save()}
+    if(got(c)){next=ce[3];note=was?'':'Lesson finished!'}
+    else if(ce[1]){note=`Passed ${k.R[c]} of ${need}. Pass it once more to finish this lesson.`;label='Repeat it now'}
+    else{note=ce[2]+' to pass.';label='Try again'}}
+  const has=ce&&got(ce[0]);
+  show(`<div class="w end">${isTeen()?'':`<div class="pop">${plant(LETTERS[Math.random()*28|0],5)}</div>`}<h1>${ce&&!ce[1]&&!has?'Good try':'Masha’Allah!'}</h1><p>${msg}</p>${note?`<p class="note" style="max-width:420px;margin-inline:auto">${note}</p>`:''}${has?`<p style="margin-top:22px"><button class="go" id="ce" style="background:var(--sun);color:#3b2a00;box-shadow:0 5px 0 #c98f00">See my certificate</button></p>`:''}<div class="row">${next?`<button class="go" id="nx">Next: ${next[0]}</button><button class="b" id="a">${label}</button>`:`<button class="go" id="a">${label}</button>`}<button class="b" id="h">Done</button></div></div>`,'home',home);
+  on('#a',again);on('#nx',()=>next[1]());on('#h',home);on('#ce',()=>certificate(ce[0]));if(!isTeen()&&!(ce&&!ce[1]))petals();good();
 }
 function petals(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;for(let i=0;i<26;i++){const p=document.createElement('i');p.className='pet';p.style.cssText=`left:${Math.random()*96}%;background:${HUE[i%7]};animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()*.8}s`;document.body.append(p);setTimeout(()=>p.remove(),5200)}}
 
@@ -266,16 +283,16 @@ function others(l,n,b){
   const easy=seen.filter(x=>!alike(x.id,l.id)),pool=lv(l.id)>=4?mix(seen):[...mix(easy),...mix(seen.filter(x=>!easy.includes(x)))];
   return [...pool,...mix(LETTERS.filter(x=>x.id!==l.id&&!pool.includes(x)))].slice(0,n);
 }
-function quiz(b){
+function quiz(b,warm){ // warm = {list,end}: a review of earlier letters before new ones
   const bedL=BEDS[b],rev=known().filter(l=>l.bed!==b).sort((x,y)=>(me().W[y.id]||0)-lv(y.id)-((me().W[x.id]||0)-lv(x.id))).slice(0,2);
-  const list=mix([...bedL,...bedL,...rev]),n=list.length;let i=0,right=0;
+  const list=warm?.list||mix([...bedL,...bedL,...rev]),n=list.length;let i=0,right=0;
   const step=()=>{
-    if(i>=n){tick('G');return finish(`${right} of ${n} on the first try.`,()=>quiz(b),undefined,['L'+b,right/n>=.75,`Get ${Math.ceil(n*.75)} of ${n} right first time`])}
+    if(i>=n){if(warm)return warm.end();tick('G');return finish(`${right} of ${n} on the first try.`,()=>quiz(b),undefined,['L'+b,right/n>=.75,`Get ${Math.ceil(n*.75)} of ${n} right first time`,b<6?[`letters ${b*4+5} to ${b*4+8}`,()=>lesson(b+1)]:['Join letters',joinGame]])}
     const l=list[i],type=(['hear','hear','first','pic','shape'])[lv(l.id)<2?0:Math.random()*5|0],cnt=lv(l.id)<3?3:4;
     const os=mix([l,...others(l,cnt-1,b)]),fm=forms(l)[Math.random()*3|0][1];let miss=0;
     const ask={hear:'Which letter do you hear?',first:'Which letter starts this word?',pic:'Which picture starts with this letter?',shape:'Which letter is hiding in this shape?'}[type];
     const hear=()=>type==='first'?sayW(l.id):sayL(l.id);
-    show(`<div class="w">${top('Find it',`<div class="bar" style="max-width:150px"><b style="width:${i/n*100}%"></b></div>`)}<h2 style="text-align:center;margin:8px 0 16px">${ask}</h2>
+    show(`<div class="w">${top(warm?'Warm-up':'Find it',`<div class="bar" style="max-width:150px"><b style="width:${i/n*100}%"></b></div>`)}<h2 style="text-align:center;margin:8px 0 16px">${ask}</h2>
     ${type==='first'?`<p style="font-size:92px;text-align:center;line-height:1.2">${l.pic}</p>`:type==='pic'||type==='shape'?`<p class="ar" style="font-size:96px;text-align:center;line-height:1.6">${type==='pic'?l.ch:fm}</p>`:''}
     ${type==='shape'?'':`<button class="say" id="s" aria-label="Hear it again">${ic.s}</button>`}
     <div class="opts">${os.map(o=>`<button class="opt ar" data-o="${o.id}" aria-label="${type==='pic'?o.en:o.name}">${type==='pic'?`<i>${o.pic}</i>`:o.ch}</button>`).join('')}</div></div>`,'home',()=>bed(b));
@@ -327,9 +344,9 @@ const certs=()=>CERTS??=Object.fromEntries([
   ...[10,20,QWORDS.length].map(n=>['q'+n,{t:n+' Quran words',ar:'كَلِمَات',d:`for learning the meaning of ${n} words from the Quran`}]),
   ...QURAN.map(s=>['s'+s.n,{t:'Surah '+SURAS[s.n][0],ar:'سورة '+s.ar,d:`for learning Surah ${SURAS[s.n][0]} by heart`}])]);
 const award=k=>{const c=me().C;if(!c[k]){c[k]=Date.now();save()}if(BEDS.every((_,b)=>c['L'+b])&&!c.ALL){c.ALL=Date.now();save()}};
-const sweep=()=>{BEDS.forEach((ls,b)=>{if(!me().C['L'+b]&&ls.every(l=>lv(l.id)>=5))award('L'+b)});QURAN.forEach(s=>{if(!me().C['s'+s.n]&&heart(s)===s.v.length)award('s'+s.n)})};
+const sweep=()=>{BEDS.forEach((ls,b)=>{if(!me().C['L'+b]&&ls.every(l=>lv(l.id)>=5))award('L'+b)})};
 function shelf(){const c=me().C;
-  show(`<div class="w">${top('Certificates')}<p class="soft">Pass a section to earn its certificate, then print it.</p>${Object.entries(certs()).map(([k,x])=>`<button class="sura" ${c[k]?`data-c="${k}"`:'disabled'} style="${c[k]?'':'cursor:default'}"><span><b style="font-size:20px">${x.t}</b><br><span class="soft">${c[k]?'Earned '+new Date(c[k]).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):'Not yet'}</span></span>${c[k]?'<span style="margin-left:auto;font-weight:700;color:var(--leafd)">Open</span>':''}</button>`).join('')}</div>`,'home',home);
+  show(`<div class="w">${top('Certificates')}<p class="soft">Finish a lesson to earn its certificate, then print it.</p>${Object.entries(certs()).map(([k,x])=>`<button class="sura" ${c[k]?`data-c="${k}"`:'disabled'} style="${c[k]?'':'cursor:default'}"><span><b style="font-size:20px">${x.t}</b><br><span class="soft">${c[k]?'Earned '+new Date(c[k]).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):'Not yet'}</span></span>${c[k]?'<span style="margin-left:auto;font-weight:700;color:var(--leafd)">Open</span>':''}</button>`).join('')}</div>`,'home',home);
   on('[data-c]',x=>certificate(x.dataset.c,shelf))}
 async function drawCert(k,name,ph){
   const c=certs()[k],W=1650,H=1275,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d'),teen=isTeen();
@@ -404,7 +421,7 @@ const plain=w=>w.replace(/[\u064b-\u0652\u0670]/g,'');
 function joinGame(){
   const seen=new Set(known().map(l=>l.ch));const score=l=>[...plain(l.word)].filter(c=>!seen.has(c.replace('أ','ا').replace('ة','ت'))).length;
   const list=mix(LETTERS).sort((a,b)=>score(a)-score(b)).slice(0,6);let i=0,right=0;
-  const step=()=>{if(i>=6){tick('G');return finish(`${right} of 6 words with no mistakes.`,joinGame,undefined,['join',right>=5,'Build 5 of 6 words with no mistakes'])}
+  const step=()=>{if(i>=6){tick('G');return finish(`${right} of 6 words with no mistakes.`,joinGame,undefined,['join',right>=5,'Build 5 of 6 words with no mistakes',['Vowel marks',marks]])}
     const l=list[i],w=[...plain(l.word)];let at=0,miss=0;
     show(`<div class="w">${top('Join letters',`<div class="bar" style="max-width:150px"><b style="width:${i/6*100}%"></b></div>`)}<div class="pic"><i>${l.pic}</i><b style="flex:1;font-size:22px">${l.en}</b><button class="x" id="s" aria-label="Hear the word" style="background:var(--sun);color:#3b2a00">${ic.s}</button></div><p>Tap the letters in order. The first one goes on the right.</p><p class="ar" id="in" style="font-size:72px;text-align:center;min-height:125px;line-height:1.7"></p><div class="tray" id="tr">${mix(w).map(c=>`<button class="ar" style="font-size:40px;min-width:64px">${c}</button>`).join('')}</div></div>`,'home',home);
     sayW(l.id);on('#s',()=>sayW(l.id));
@@ -417,7 +434,7 @@ function joinGame(){
 /* ---------- read whole words ---------- */
 function readGame(){
   const list=mix(LETTERS).slice(0,10);let i=0,right=0;
-  const step=()=>{if(i>=10){tick('G');return finish(`${right} of 10 on the first try.`,readGame,undefined,['read',right>=8,'Get 8 of 10 right first time'])}
+  const step=()=>{if(i>=10){tick('G');return finish(`${right} of 10 on the first try.`,readGame,undefined,['read',right>=8,'Get 8 of 10 right first time',['Quran words',qwords]])}
     const l=list[i],see=i%2===0,os=mix([l,...mix(LETTERS.filter(x=>x!==l)).slice(0,3)]);let miss=0,ok=false;
     show(`<div class="w">${top('Read words',`<div class="bar" style="max-width:150px"><b style="width:${i/10*100}%"></b></div>`)}<h2 style="text-align:center;margin-bottom:12px">${see?'Read it aloud. What does it mean?':'Which word do you hear?'}</h2>${see?`<p class="ar" style="font-size:78px;text-align:center;line-height:1.7">${l.word}</p>`:`<button class="say" id="s" aria-label="Hear it again">${ic.s}</button>`}
     <div class="opts">${os.map(o=>`<button class="opt ${see?'':'ar'}" data-o="${o.id}" style="font-size:${see?20:44}px">${see?`<span><i>${o.pic}</i><br>${o.en}</span>`:o.word}</button>`).join('')}</div></div>`,'home',home);
@@ -447,7 +464,7 @@ function qwords(){
 /* ---------- short vowels ---------- */
 function marks(){
   show(`<div class="w">${top('Vowel marks')}<p style="margin-bottom:12px">Letters need a little mark to tell us how to open our mouth.</p>${MARKS.map(m=>`<div class="pic"><span class="ar" style="font-size:56px;margin:0">ب${m[0]}</span><span><b style="font-size:22px">b${m[1]}</b><br>${m[2]}</span></div>`).join('')}<p class="note">These have no recording yet, so a grown-up reads the sounds aloud here.</p><button class="go" id="p" style="width:100%">Play</button></div>`,'home',home);
-  on('#p',()=>{let i=0,right=0;const step=()=>{if(i>=8){tick('G');return finish(`${right} of 8 on the first try.`,marks,undefined,['marks',right>=7,'Get 7 of 8 right first time'])};const[c,r]=MARKBASE[Math.random()*8|0],m=MARKS[Math.random()*3|0];let miss=0,ok=0;
+  on('#p',()=>{let i=0,right=0;const step=()=>{if(i>=8){tick('G');return finish(`${right} of 8 on the first try.`,marks,undefined,['marks',right>=7,'Get 7 of 8 right first time',['Read words',readGame]])};const[c,r]=MARKBASE[Math.random()*8|0],m=MARKS[Math.random()*3|0];let miss=0,ok=0;
     show(`<div class="w">${top('Vowel marks',`<div class="bar" style="max-width:150px"><b style="width:${i/8*100}%"></b></div>`)}<h2 style="text-align:center">Which one says</h2><p style="text-align:center;font-size:72px;font-weight:700;line-height:1.3">${r}${m[1]}</p><div class="opts" style="grid-template-columns:repeat(3,1fr)">${mix(MARKS).map(o=>`<button class="opt ar" data-m="${o[1]}">${c}${o[0]}</button>`).join('')}</div></div>`,'home',marks);
     on('[data-m]',x=>{if(ok)return;if(x.dataset.m===m[1]){ok=1;x.classList.add('yes','pop');good();if(!miss)right++;i++;setTimeout(()=>x.isConnected&&step(),900)}else{miss=1;bad();x.classList.add('no');x.disabled=true}})};step()});
 }
@@ -456,7 +473,7 @@ function marks(){
 const pad=n=>String(n).padStart(3,'0'),ay=(s,v)=>`audio/q/${pad(s)}${pad(v)}.mp3`,num=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 const heart=s=>s.v.filter((_,i)=>(me().A[s.n+':'+(i+1)]||0)>1).length;
 function quran(){
-  show(`<div class="head"><div class="w"><h1>Quran</h1><p>Ten short surahs, recited by Sheikh Mahmoud Khalil Al-Husary. Listen first, then recite after him.</p></div></div><div class="w">${QURAN.map(s=>`<button class="sura" data-n="${s.n}"><span><b style="font-size:20px">${SURAS[s.n][0]}</b><br><span class="soft">${heart(s)} of ${s.v.length} ayat by heart</span><span class="bar" style="display:block"><b style="width:${heart(s)/s.v.length*100}%"></b></span></span><span class="q">${s.ar}</span></button>`).join('')}</div>`,'quran');
+  show(`<div class="head"><div class="w"><h1>Quran</h1><p>Ten short surahs, recited by Sheikh Mahmoud Khalil Al-Husary. Repeat each ayah, say it from memory, then the next surah opens.</p></div></div><div class="w">${QURAN.map(s=>`<button class="sura" data-n="${s.n}" ${sOpen(s)?'':'disabled'}><span><b style="font-size:20px">${SURAS[s.n][0]}</b><br><span class="soft">${sOpen(s)?(sDone(s)?'Finished. Repeat it often':`${heart(s)} of ${s.v.length} ayat by heart`):'Finish '+SURAS[QURAN[QURAN.indexOf(s)-1].n][0]+' first'}</span><span class="bar" style="display:block"><b style="width:${heart(s)/s.v.length*100}%"></b></span></span><span class="q">${s.ar}</span>${sOpen(s)?'':lock}</button>`).join('')}</div>`,'quran');
   on('[data-n]',x=>sura(+x.dataset.n));
 }
 let rep=1;
@@ -464,14 +481,15 @@ function sura(n){
   const s=QURAN.find(x=>x.n===n),A=me().A,key=i=>n+':'+(i+1);let hide=0,on_=false;
   const words=t=>t.split(' ');
   show(`<div class="w">${top(SURAS[n][0],`<span class="q" style="font-size:26px;line-height:1.6">${s.ar}</span>`)}<p class="note">${SURAS[n][1]}</p>
-  <div class="row"><button class="b" id="hide">Hide some words</button><button class="b" id="ord">Put in order</button>${me().C['s'+n]?'<button class="b" id="ce">Certificate</button>':''}</div>
+  <button class="go" id="ln" style="width:100%;margin-bottom:14px">${sDone(s)?'Repeat it from memory':heart(s)===s.v.length?'Take the final test':heart(s)?`Continue: ayah ${s.v.findIndex((_,i)=>!(A[key(i)]>1))+1}`:'Learn this surah'}</button>
+  <div class="row">${sDone(s)||heart(s)===s.v.length?'':'<button class="b" id="kn">I already know it</button>'}<button class="b" id="hide">Hide some words</button><button class="b" id="ord">Put in order</button>${me().C['s'+n]?'<button class="b" id="ce">Certificate</button>':''}</div>
   ${n===1?'':`<p class="q basm">${QURAN[0].v[0]}</p>`}<div id="vs"></div>
-  <p class="soft">Tap an ayah to hear it. When you can say one without looking, tap “By heart”.</p>
-  <div class="ctl row"><button class="go" id="pl" style="flex:1;padding-inline:10px">Listen</button><button class="b" id="me" style="min-height:56px">My turn after</button><button class="b" id="rp" style="min-height:56px">Each ×${rep}</button></div></div>`,'quran',quran);
-  const draw=()=>{$('#vs').innerHTML=s.v.map((t,i)=>`<div class="aya" data-i="${i}" role="button" tabindex="0"><div class="q">${words(t).map((w,j)=>`<span class="${hide&&(j+i+1)%4<hide?'h':''}">${w}</span>`).join(' ')} <span style="color:var(--leafd)">${num(i+1)}</span></div><div class="f"><span class="soft" id="st${i}"></span><button class="b ${A[key(i)]>1?'on':''}" data-h="${i}">${A[key(i)]>1?'By heart':'By heart?'}</button></div></div>`).join('');
-    on('.aya',(x,e)=>{const h=e.target.closest('.h');if(h){h.classList.remove('h');return}if(!e.target.closest('[data-h]'))seq([+x.dataset.i],false,1)});
+  <p class="soft">Tap an ayah to hear it.</p>
+  <div class="ctl row"><button class="b on" id="pl" style="flex:1;min-height:56px">Listen</button><button class="b" id="me" style="min-height:56px">My turn after</button><button class="b" id="rp" style="min-height:56px">Each ×${rep}</button></div></div>`,'quran',quran);
+  const draw=()=>{$('#vs').innerHTML=s.v.map((t,i)=>`<div class="aya" data-i="${i}" role="button" tabindex="0"><div class="q">${words(t).map((w,j)=>`<span class="${hide&&(j+i+1)%4<hide?'h':''}">${w}</span>`).join(' ')} <span style="color:var(--leafd)">${num(i+1)}</span></div><div class="f"><span class="soft" id="st${i}"></span>${A[key(i)]>1?'<b style="color:var(--leafd)">By heart</b>':''}</div></div>`).join('');
+    on('.aya',(x,e)=>{const h=e.target.closest('.h');if(h){h.classList.remove('h');return}seq([+x.dataset.i],false,1)});
     $$('.aya').forEach(x=>x.onkeydown=e=>{if(e.target===x&&e.key==='Enter')seq([+x.dataset.i],false,1)});
-    on('[data-h]',x=>{const k=key(+x.dataset.h);A[k]=2;save();x.classList.add('on','pop');x.textContent='By heart';if(heart(s)===s.v.length&&!me().C['s'+n]){halt();award('s'+n);certificate('s'+n,()=>sura(n))}})};
+  };
   draw();
   const clear=()=>{$$('.aya').forEach(x=>{x.classList.remove('now');$('[id^=st]',x).textContent=''});on_=false;$('#pl')&&($('#pl').textContent='Listen')};
   async function seq(is,turn,times){stop();clear();const m=++run;on_=true;$('#pl').textContent='Stop';let whole=true;
@@ -487,14 +505,58 @@ function sura(n){
   on('#pl',()=>on_?halt():seq(all,false,rep));on('#me',()=>seq(all,true,rep));on('#rp',x=>{rep=rep===1?3:rep===3?5:1;x.textContent='Each ×'+rep});
   on('#hide',x=>{hide=(hide+1)%5;halt();draw();x.textContent=['Hide some words','Hide more','Hide more','Hide all','Show words'][hide]});
   on('#ord',()=>order(s,0));on('#ce',()=>certificate('s'+n,()=>sura(n)));
+  on('#ln',()=>study(s));on('#kn',()=>recite(s,all,{title:'Show what you know',note:'Say the whole surah without looking.',done:()=>{all.forEach(i=>A[key(i)]=2);save();order(s,0,{bad:0})}}));
 }
-function order(s,i){
+
+/* ---------- learning a surah ----------
+   Each ayah: hear and repeat it 3 times, say it from memory, then say everything so far. The whole surah ends with a put-in-order test. */
+const TIMES=3,upTo=n=>Array.from({length:n},(_,i)=>i);
+function study(s){
+  const i=s.v.findIndex((_,i)=>!((me().A[s.n+':'+(i+1)]||0)>1)),old=QURAN.slice(0,QURAN.indexOf(s)).filter(sDone).pop();
+  if(sDone(s))return recite(s,upTo(s.v.length),{title:'From memory',note:'Say the whole surah without looking.',done:()=>{tick('Q');sura(s.n)}});
+  if(i<0)return order(s,0,{bad:0});
+  if(i>0)return recite(s,upTo(i),{title:'Warm-up',note:i===1?'First, repeat ayah 1 from memory.':`First, repeat ayat 1 to ${i} from memory.`,done:()=>teach(s,i)});
+  if(old)return recite(old,upTo(old.v.length),{title:'Warm-up',note:`Before the new surah, repeat ${SURAS[old.n][0]} from memory.`,back:s,done:()=>teach(s,0)});
+  teach(s,0);
+}
+function teach(s,i){
+  const n=s.n;let c=0;
+  show(`<div class="w">${top(`Ayah ${i+1} of ${s.v.length}`)}<p style="margin-bottom:12px">Listen, then say it out loud. Repeat it ${TIMES} times.</p><div class="aya now" style="cursor:auto"><div class="q">${s.v[i]} <span style="color:var(--leafd)">${num(i+1)}</span></div></div>
+  <div class="reps">${upTo(TIMES).map(()=>'<i></i>').join('')}</div><p id="ms" role="status" style="text-align:center;font-size:24px;font-weight:700;min-height:40px"></p><button class="go" id="g" style="width:100%">Start</button></div>`,'quran',()=>sura(n));
+  const say=t=>{const e=$('#ms');if(e)e.textContent=t},g=$('#g');
+  const go=async()=>{const m=++run;g.disabled=true;g.textContent='Repeating…';
+    while(c<TIMES){say('Listen');const ok=await play(ay(n,i+1),m);if(m!==run||!g.isConnected)return;if(!ok){say('The sound did not load.');g.disabled=false;g.textContent='Try again';return}
+      say('Your turn! Say it.');await wait((au.duration||4)*1400+900);if(m!==run||!g.isConnected)return;$$('.reps i')[c++].className='on'}
+    if(!me().A[n+':'+(i+1)]){me().A[n+':'+(i+1)]=1;save()}
+    say('Now without looking');g.disabled=false;g.textContent='Say it from memory';g.onclick=memory};
+  const redo=()=>teach(s,i);
+  const memory=()=>recite(s,[i],{title:'From memory',note:`Say ayah ${i+1} without looking.`,redo,done:()=>i?recite(s,upTo(i+1),{title:'Put it together',note:`Now say ayat 1 to ${i+1} without looking.`,redo,done:mark}):mark()});
+  const mark=()=>{me().A[n+':'+(i+1)]=2;tick('Q');if(i+1<s.v.length)
+      show(`<div class="w end"><h1>Masha’Allah!</h1><p>You know ${i?`ayat 1 to ${i+1}`:'ayah 1'} of ${SURAS[n][0]}.</p><div class="row"><button class="go" id="a">Next ayah</button><button class="b" id="h">Stop for today</button></div></div>`,'quran',()=>sura(n));
+    else show(`<div class="w end"><h1>Masha’Allah!</h1><p>You have learned every ayah of ${SURAS[n][0]}. One test is left: put the words in order.</p><div class="row"><button class="go" id="a">Take the test</button><button class="b" id="h">Later</button></div></div>`,'quran',()=>sura(n));
+    on('#a',()=>i+1<s.v.length?teach(s,i+1):order(s,0,{bad:0}));on('#h',()=>sura(n))};
+  g.onclick=go;
+}
+function recite(s,is,o){ // words are covered; say them, then check against the recitation
+  const n=s.n;
+  show(`<div class="w">${top(o.title,`<span class="soft">${SURAS[n][0]}</span>`)}<p style="font-size:20px;font-weight:700">${o.note}</p><p class="soft" style="margin:4px 0 8px">Stuck? Tap a covered word to peek.</p>${is.map(i=>`<div class="aya" data-i="${i}" style="cursor:auto"><div class="q">${s.v[i].split(' ').map(w=>`<span class="h">${w}</span>`).join(' ')} <span style="color:var(--leafd)">${num(i+1)}</span></div></div>`).join('')}
+  <p id="ms" role="status" style="text-align:center;min-height:28px"></p><div class="ctl"><button class="go" id="ck" style="width:100%">I said it. Check me</button><div class="row" id="rt" hidden><button class="go" id="y" style="flex:1;padding-inline:10px">I got it right</button><button class="b" id="z" style="min-height:56px">Practice again</button></div></div></div>`,'quran',()=>sura((o.back||s).n));
+  on('.h',x=>x.classList.remove('h'));
+  on('#ck',async()=>{const m=++run;$('#ck').hidden=true;$$('.h').forEach(x=>x.classList.remove('h'));$('#ms').textContent='Listen and compare.';
+    let ok=true;if(is.length>1&&n!==1)ok=await play(ay(1,1),m);
+    for(const i of is){if(m!==run||!ok)break;const c=$(`.aya[data-i="${i}"]`);if(!c)return;c.classList.add('now');c.scrollIntoView({block:'center',behavior:'smooth'});ok=await play(ay(n,i+1),m);c.classList.remove('now')}
+    if(m!==run||!$('#rt'))return;$('#ms').textContent=ok?'Was every word right?':'The sound did not load. Compare with the words above.';$('#rt').hidden=false});
+  on('#y',()=>o.done());on('#z',()=>o.redo?o.redo():recite(s,is,o));
+}
+function order(s,i,test){ // test = {bad}: the final test of a surah, with one mistake allowed per ayah
   const vs=s.v.map((t,j)=>[t.split(' '),j]).filter(x=>x[0].length>1);
-  if(i>=vs.length){tick('Q');show(`<div class="w end"><h1>Masha’Allah!</h1><p>You put ${SURAS[s.n][0]} in order.</p><div class="row"><button class="go" id="a">Listen to it</button><button class="b" id="h">All surahs</button></div></div>`,'quran',quran);on('#a',()=>sura(s.n));on('#h',quran);return}
-  const[w,j]=vs[i];let at=0;
-  show(`<div class="w">${top('Put in order',`<span class="soft">${i+1} of ${vs.length}</span>`)}<p>Listen, then tap the words in order, starting on the right.</p><button class="say" id="s" style="margin:16px auto" aria-label="Hear the ayah">${ic.s}</button><div class="tray in q" id="in" style="font-size:28px"></div><div class="tray" id="tr">${mix(w).map(x=>`<button class="q">${x}</button>`).join('')}</div></div>`,'quran',()=>sura(s.n));
+  if(i>=vs.length){tick('Q');const ok=!test||test.bad<=vs.length,nx=QURAN[QURAN.indexOf(s)+1],name=SURAS[s.n][0];if(test&&ok){me().R['s'+s.n]=(me().R['s'+s.n]||0)+1;award('s'+s.n);save()}
+    show(`<div class="w end"><h1>${ok?'Masha’Allah!':'Good try'}</h1><p>${test?(ok?`You finished ${name}.${nx?` ${SURAS[nx.n][0]} is open now.`:' That was the last one!'}`:`${test.bad} mistakes. Up to ${vs.length} are allowed. Listen to it again, then retake the test.`):`You put ${name} in order.`}</p><div class="row">${test&&ok?'<button class="go" id="ce">See my certificate</button>':`<button class="go" id="a">${test?'Take it again':'Listen to it'}</button>`}<button class="b" id="h">${test&&!ok?'Listen first':'All surahs'}</button></div></div>`,'quran',quran);
+    on('#ce',()=>certificate('s'+s.n,quran));on('#a',()=>test?order(s,0,{bad:0}):sura(s.n));on('#h',()=>test&&!ok?sura(s.n):quran());return}
+  const[w,j]=vs[i];let at=0,slip=-1;
+  show(`<div class="w">${top(test?'Final test':'Put in order',`<span class="soft">${i+1} of ${vs.length}</span>`)}<p>Listen, then tap the words in order, starting on the right.</p><button class="say" id="s" style="margin:16px auto" aria-label="Hear the ayah">${ic.s}</button><div class="tray in q" id="in" style="font-size:28px"></div><div class="tray" id="tr">${mix(w).map(x=>`<button class="q">${x}</button>`).join('')}</div></div>`,'quran',()=>sura(s.n));
   const hear=()=>play(ay(s.n,j+1));hear();on('#s',hear);
-  on('#tr button',async x=>{if(x.textContent===w[at]){at++;$('#in').append(Object.assign(document.createElement('span'),{textContent:w[at-1]}));x.remove();if(at===w.length){await wait(300);const ok=await hear();if($('#in')&&(ok||au.error))setTimeout(()=>$('#in')&&order(s,i+1),300)}}else{x.classList.remove('no');x.offsetWidth;x.classList.add('no')}});
+  on('#tr button',async x=>{if(x.textContent===w[at]){at++;$('#in').append(Object.assign(document.createElement('span'),{textContent:w[at-1]}));x.remove();if(at===w.length){await wait(300);const ok=await hear();if($('#in')&&(ok||au.error))setTimeout(()=>$('#in')&&order(s,i+1,test),300)}}else{if(test&&slip!==at){slip=at;test.bad++}x.classList.remove('no');x.offsetWidth;x.classList.add('no')}});
 }
 
 /* ---------- grown-ups ---------- */
@@ -503,13 +565,13 @@ function gate(){const a=3+Math.random()*6|0,c=4+Math.random()*5|0,r=mix([a*c,a*c
 function adults(){
   const ks=Object.values(S.kids);
   show(`<div class="w"><h1>Progress</h1>${ks.map(k=>{const hard=LETTERS.filter(l=>(k.W[l.id]||0)>0&&(k.L[l.id]||0)<5).sort((a,b)=>k.W[b.id]-k.W[a.id]).slice(0,4),days=new Set(Object.keys(k.T).map(t=>t.split(':')[0])).size,h=Object.values(k.A).filter(x=>x>1).length;
-    return `<section class="kid"><div class="row">${pic(k,52)}<h2 style="flex:1">${esc(k.name)}</h2><button class="b" data-a="${esc(k.id)}">Edit</button><button class="b" data-d="${esc(k.id)}">Remove</button></div><p>${LETTERS.filter(l=>k.L[l.id]>=5).length} letters learned, ${h} ayat by heart, ${days} ${days===1?'day':'days'} of practice.</p><div class="mini ar">${LETTERS.map(l=>`<span class="${(k.L[l.id]||0)>=5?'g5':k.L[l.id]?'g1':''}">${l.ch}</span>`).join('')}</div><p class="soft">${hard.length?'Practise together: '+hard.map(l=>l.name).join(', '):'Green is learned, yellow is started.'}</p></section>`}).join('')}
+    return `<section class="kid"><div class="row">${pic(k,52)}<h2 style="flex:1">${esc(k.name)}</h2><button class="b" data-a="${esc(k.id)}">Edit</button><button class="b" data-d="${esc(k.id)}">Remove</button></div><p>${LETTERS.filter(l=>k.L[l.id]>=5).length} letters learned, ${h} ayat by heart, ${days} ${days===1?'day':'days'} of practice.</p><div class="mini ar">${LETTERS.map(l=>`<span class="${(k.L[l.id]||0)>=5?'g5':k.L[l.id]?'g1':''}">${l.ch}</span>`).join('')}</div><p class="soft">${hard.length?'Practise together: '+hard.map(l=>l.name).join(', '):'Green is learned, yellow is started.'}</p><p style="margin-top:8px"><button class="b" data-o="${esc(k.id)}">${free(k)?'All lessons are open. Go back to in order':'Lessons open in order. Open them all'}</button></p></section>`}).join('')}
   <p style="margin:16px 0"><button class="b" id="new">Add a learner</button></p>
   <h2>Backup</h2><p style="margin:8px 0">${S.bk?'Last saved '+new Date(S.bk).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'.':'Not saved yet.'}</p><p style="margin:0 0 20px"><button class="b" id="bk">Save or restore progress</button></p>
-  <h2>How to use it</h2><p style="margin:8px 0">Ten minutes a day works better than an hour on Saturday. Follow the three steps under Today: four letters, one game, one surah. After all 28 letters, Learn switches to Quran words. Tap Edit beside a name to change the photo, color or age group.</p>
-  <p class="note"><b>What the app can’t do.</b> It does not listen to your child, so it can’t correct pronunciation or tajweed. A teacher, or someone who reads well, should hear them recite. Tracing here does not teach the pen’s stroke order. The word meanings are short glosses, not a translation.</p>
+  <h2>How to use it</h2><p style="margin:8px 0">Ten minutes a day works better than an hour on Saturday. Follow the three steps under Today: four letters, one game, one surah. Each lesson has to be passed twice before the next one opens, and new lessons start with a short review of old ones. After all 28 letters, Learn moves on to reading. Tap Edit beside a name to change the photo, color or age group.</p>
+  <p class="note"><b>What the app can’t do.</b> It does not listen to your child, so it can’t correct pronunciation or tajweed. In the surah lessons it trusts them when they tap “I got it right”; only the final word-order test is checked. A teacher, or someone who reads well, should hear them recite. Tracing here does not teach the pen’s stroke order. The word meanings are short glosses, not a translation.</p>
   <details><summary>Where the text and voices come from</summary><p>Quran text: Uthmani script from The Noble Quran Encyclopedia, through <a href="https://github.com/risan/quran-json">quran-json</a> (CC BY 4.0), compared word by word with a second edition. Recitation: Mahmoud Khalil Al-Husary, Hafs, from <a href="https://github.com/QuranHub/quran-audio-hafs-husary">QuranHub</a>. The line under each surah name is a child’s summary, not a translation.</p><p>Letter names: Ibraheem alex, Arabic Wikipedia, <a href="audio/COPYING-GFDL.txt">GFDL</a>. Words: Lingua Libre speakers Fenakhay, Fjmustak, Spotless Mind1988, Raghda (Akbarali) (CC BY-SA 4.0), Zinou2go (CC BY-SA 3.0), Rashed Aljahdali (CC BY 4.0), AlNatiq and Annisa Tiara Ramadhani (CC0). Clips were trimmed and levelled by <a href="https://github.com/la-bells24/huroof-safari/blob/HEAD/audio/CREDITS.md">Huroof Safari</a>, which lists each source.</p><p>Fonts: Amiri Quran, Noto Naskh Arabic, Baloo Bhaijaan 2 (OFL).</p></details></div>`,'adults');
-  on('#bk',()=>backup(adults));on('#new',()=>people(1));on('[data-a]',x=>edit(x.dataset.a,adults));
+  on('#bk',()=>backup(adults));on('#new',()=>people(1));on('[data-a]',x=>edit(x.dataset.a,adults));on('[data-o]',x=>{const k=S.kids[x.dataset.o];k.G[free(k)?'order':'open']=Date.now();local();push(k.id);adults()});
   on('[data-d]',x=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to erase';return}const id=x.dataset.d,ph=S.kids[id].P.photo;if(ph&&as)as.delete(ph).catch(()=>{});delete S.ph?.[id];S.gone[id]=1;delete S.kids[id];if(S.cur===id)S.cur=Object.keys(S.kids)[0]||null;local();db?.doc('kids/'+id).delete().catch(()=>{});me()?adults():people()});
 }
 const start=d=>{if(d?.w==='quran'&&me())quran();else me()?home():people();const n=$('#nm');if(n&&d?.n)n.value=d.n};
