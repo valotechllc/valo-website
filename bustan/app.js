@@ -101,8 +101,8 @@ function people(add){
 }
 function profile(){
   const k=me(),days=new Set(Object.keys(k.T).map(t=>t.split(':')[0])).size,n=[[LETTERS.filter(l=>lv(l.id)>=5).length,'letters learned'],[qwn(),'Quran words'],[Object.values(k.A).filter(x=>x>1).length,'ayat by heart'],[Object.keys(k.C).filter(x=>certs()[x]).length,'certificates'],[days,days===1?'day of practice':'days of practice'],[k.B.race||0,'best race']];
-  show(`<div class="head"><div class="w" style="text-align:center"><div style="text-align:left"><button class="x" data-back aria-label="Back" style="color:var(--ink)">${ic.x}</button></div>${pic(k,150)}<h1 style="margin-top:12px">${esc(k.name)}</h1></div></div><div class="w"><div class="stat">${n.map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join('')}</div><div class="row" style="margin-top:20px"><button class="go" id="ed">Edit profile</button><button class="b" id="cs">Certificates</button><button class="b" id="sw">Switch learner</button></div></div>`,'home',home);
-  on('#ed',()=>edit(k.id,profile));on('#cs',shelf);on('#sw',()=>people());
+  show(`<div class="head"><div class="w" style="text-align:center"><div style="text-align:left"><button class="x" data-back aria-label="Back" style="color:var(--ink)">${ic.x}</button></div>${pic(k,150)}<h1 style="margin-top:12px">${esc(k.name)}</h1></div></div><div class="w"><div class="stat">${n.map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join('')}</div><div class="row" style="margin-top:20px"><button class="go" id="ed">Edit profile</button><button class="b" id="cs">Certificates</button><button class="b" id="sw">Switch learner</button><button class="b" id="bk">Save my progress</button></div></div>`,'home',home);
+  on('#ed',()=>edit(k.id,profile));on('#cs',shelf);on('#sw',()=>people());on('#bk',()=>backup(profile));
 }
 function edit(id,b){
   const old=S.kids[id],P=old?{name:old.name,face:old.face,full:'',color:'green',photo:'',...old.P}:{name:'',full:'',color:Object.keys(COLORS)[Object.keys(S.kids).length%8],photo:'',face:FACES[Object.keys(S.kids).length%12]};
@@ -115,7 +115,7 @@ function edit(id,b){
   <p class="lab">Age</p><div class="row"><button class="b" data-t="0">Under 13</button><button class="b" data-t="1">13 and up</button></div>
   <p class="lab">Favorite color</p><div class="cols">${Object.entries(COLORS).map(([n,c])=>`<button data-c="${n}" style="background:${c}" aria-label="${n}"></button>`).join('')}</div>
   <p class="lab">Picture to use without a photo</p><div class="faces">${FACES.map(f=>`<button data-f="${f}">${f}</button>`).join('')}</div>
-  <button class="go" id="ok" style="width:100%">${old?'Save':'Start'}</button><p class="note" id="need" role="status" hidden></p></div>`,null,b);
+  <button class="go" id="ok" style="width:100%">${old?'Save':'Start'}</button><p class="note" id="need" role="status" hidden></p>${Object.keys(S.kids).length?'':'<p style="margin-top:18px"><button class="b" id="rs">Restore from a backup</button></p>'}</div>`,null,b);on('#rs',()=>backup(()=>people()));
   $('#nm').value=P.name;$('#fn').value=P.full;const say=t=>{const e=$('#need');if(e){e.hidden=!t;e.textContent=t}};
   const cv=$('#pc'),x=cv.getContext('2d');
   const draw=()=>{x.fillStyle=COLORS[P.color]||COLORS.green;x.fillRect(0,0,400,400);
@@ -146,6 +146,36 @@ function edit(id,b){
   on('#ok',ok);
 }
 
+/* ---------- backup ----------
+   One text file with every learner on this device. Restoring merges: the higher number wins, so it never lowers anyone's progress. */
+const backupDue=()=>{const last=S.bk||0,d=new Set(Object.values(S.kids).flatMap(k=>Object.keys(k.T).map(t=>t.split(':')[0]))).size;return d>=3&&Date.now()-last>14*864e5};
+const backupText=()=>JSON.stringify({app:'bustan',v:1,made:Date.now(),kids:S.kids,ph:S.ph||{}});
+function readBackup(t){ // throws on anything that is not a Bustan backup; keeps only the fields and types the app uses
+  const o=JSON.parse(t);if(o?.app!=='bustan'||typeof o.kids!=='object'||!o.kids)throw Error('not a backup');
+  const nums=m=>{const q={};for(const k of Object.keys(m||{}))if(/^[\w:-]{1,24}$/.test(k)&&k!=='__proto__'&&Number.isFinite(m[k])&&m[k]>=0)q[k]=m[k];return q},str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+  const kids=[],ph={};
+  for(const id of Object.keys(o.kids)){const k=o.kids[id];if(!/^\w{1,24}$/.test(id)||id==='__proto__'||!k||typeof k.name!=='string'||!k.name)continue;const P=k.P||{};
+    const face=FACES.includes(k.face)?k.face:FACES[0],out=fresh(id,str(k.name,16),face);for(const f of['L','W','A','T','V','B','G','C'])out[f]=nums(k[f]);
+    out.P=P.at>0?{at:+P.at,name:str(P.name,16)||out.name,full:str(P.full,40),face:FACES.includes(P.face)?P.face:face,color:COLORS[P.color]?P.color:'green',photo:str(P.photo,64)}:{};kids.push(out);
+    const c=o.ph?.[id];if(typeof c?.d==='string'&&c.d.length<4e5&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(c.d))ph[id]={d:c.d,id:str(c.id,64),only:!!c.only}}
+  if(!kids.length)throw Error('empty');return{kids,ph,made:+o.made||0};
+}
+function applyBackup(b){S.ph??={};S.sent??={};
+  for(const k of b.kids){const cur=S.kids[k.id],newer=!cur||(k.P.at||0)>(cur.P.at||0);S.kids[k.id]=cur?merge(cur,k):merge(k,k);if(b.ph[k.id]&&(newer||!S.ph[k.id]&&S.kids[k.id].P.photo===k.P.photo))S.ph[k.id]=b.ph[k.id];delete S.gone[k.id];delete S.sent[k.id];push(k.id)}
+  if(!me())S.cur=b.kids[0].id;local()}
+function backup(b=home){
+  const n=Object.keys(S.kids).length,when=t=>new Date(t).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});let found=null;
+  show(`<div class="w">${top('Backup')}${n?`<h3>Save</h3><p style="margin:6px 0 12px">Makes one small file with ${n===1?'the learner':`all ${n} learners`} on this device: progress, certificates and photos.</p><button class="go" id="bs" style="width:100%">Save my progress</button><p class="soft" id="bl" style="margin-top:12px">${S.bk?'Last saved '+when(S.bk)+'.':'Not saved yet.'}</p><p class="note">Keep the file somewhere other than this device, such as iCloud, Google Drive or an email to yourself. It holds names and photos, so keep it private.</p>`:''}
+  <h3 style="margin-top:26px">Restore</h3><p style="margin:6px 0 12px">Choose a backup file. It adds to what is here and never lowers anyone’s progress.</p><label class="b file" for="pf">Choose a backup file</label><input type="file" id="pf" accept=".txt,.json,text/plain,application/json"><div id="bf"></div><p class="note" id="bm" role="status" hidden></p></div>`,null,b);
+  const say=t=>{const e=$('#bm');if(e){e.hidden=!t;e.textContent=t;if(t)e.scrollIntoView({block:'nearest'})}};
+  on('#bs',async()=>{if(!dl)return say('Saving is not available here.');const d=new Date(),f=`Bustan backup ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.txt`;
+    try{await dl.save({filename:f,data:new Blob([backupText()],{type:'text/plain'})});S.bk=Date.now();local();$('#bl')&&($('#bl').textContent='Last saved '+when(S.bk)+'.');say(`Saved as “${f}”.`)}catch(e){console.warn(e);say('It was not saved. Tap to try again.')}});
+  $('#pf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;say('');$('#bf').innerHTML='';
+    try{if(f.size>5e6)throw Error('big');found=readBackup(await f.text())}catch(x){console.warn(x);return say('That is not a Bustan backup file. Nothing was changed.')}
+    $('#bf').innerHTML=`<div class="note"><b>${found.made?'Saved '+when(found.made):'Backup'}</b>${found.kids.map(k=>`<div class="lb"><span>${esc(k.name)}</span><span>${LETTERS.filter(l=>k.L[l.id]>=5).length} letters, ${Object.keys(k.C).length} certificates</span></div>`).join('')}<button class="go" id="br" style="width:100%;margin-top:14px">Restore</button></div>`;
+    on('#br',()=>{applyBackup(found);const c=found.kids.length;$('#bf').innerHTML='';people();const p=document.createElement('p');p.className='note';p.setAttribute('role','status');p.textContent=c===1?'Restored 1 learner.':`Restored ${c} learners.`;$('.w',app).append(p)})};
+}
+
 /* ---------- garden ---------- */
 const nextBed=()=>{let b=BEDS.findIndex(b=>b.some(l=>lv(l.id)<3));return b<0?Math.random()*7|0:b};
 const known=()=>LETTERS.filter(l=>lv(l.id)>0);
@@ -173,8 +203,9 @@ function home(){
   ${blooms<28?'<p style="margin:14px 0 26px"><button class="b" id="check">I know some already: check me</button></p>':'<br>'}
   <h2>${teen?'2. Reading':'Start reading'}</h2>${stage.map(x=>`<button class="sura" data-g="${x[0]}"><span><b style="font-size:20px">${x[1]}</b><br><span class="soft">${n<x[3]?`Best after ${x[3]} letters. ${n} so far.`:x[2]}</span></span></button>`).join('')}
   <p style="margin-top:26px"><button class="b" id="cs" style="width:100%;min-height:60px">Certificates: ${Object.keys(k.C).filter(x=>certs()[x]).length} of ${Object.keys(certs()).length}</button></p>
+  ${backupDue()?`<p class="note">${S.bk?'It has been over two weeks since the last backup.':'Progress is only saved on this device.'} <button class="b" id="bk" style="display:block;margin-top:10px;background:var(--bg)">Save my progress</button></p>`:''}
   ${ks.length>1&&ks[0].B.race?`<h2 style="margin:26px 0 6px">Family race board</h2>${ks.map(x=>`<div class="lb"><span style="display:flex;align-items:center;gap:10px">${pic(x,40)}${esc(x.name)}</span><b>${x.B.race||0}</b></div>`).join('')}`:''}</div>`,'home');
-  on('#go',()=>nx?nx[3]():(n>=8?race():quiz(nextBed())));on('[data-s]',x=>st.find(y=>y[0]===x.dataset.s)[3]());on('[data-b]',x=>bed(+x.dataset.b));on('#who',profile);on('#check',check);on('#cs',shelf);
+  on('#go',()=>nx?nx[3]():(n>=8?race():quiz(nextBed())));on('[data-s]',x=>st.find(y=>y[0]===x.dataset.s)[3]());on('[data-b]',x=>bed(+x.dataset.b));on('#who',profile);on('#check',check);on('#cs',shelf);on('#bk',()=>backup());
   const G={join:joinGame,marks,read:readGame,qw:qwords,race};on('[data-g]',x=>G[x.dataset.g]());
 }
 function askAge(){show(`<div class="w"><h1>How old is ${esc(me().name)}?</h1><p style="margin:12px 0" class="soft">This changes the look and the games. You can change it later under Grown-ups.</p><div class="row"><button class="go" data-t="0">Under 13</button><button class="go" data-t="1">13 and up</button></div></div>`);on('[data-t]',b=>{setAge(me(),b.dataset.t==='1');save();home()})}
@@ -474,10 +505,11 @@ function adults(){
   show(`<div class="w"><h1>Progress</h1>${ks.map(k=>{const hard=LETTERS.filter(l=>(k.W[l.id]||0)>0&&(k.L[l.id]||0)<5).sort((a,b)=>k.W[b.id]-k.W[a.id]).slice(0,4),days=new Set(Object.keys(k.T).map(t=>t.split(':')[0])).size,h=Object.values(k.A).filter(x=>x>1).length;
     return `<section class="kid"><div class="row">${pic(k,52)}<h2 style="flex:1">${esc(k.name)}</h2><button class="b" data-a="${esc(k.id)}">Edit</button><button class="b" data-d="${esc(k.id)}">Remove</button></div><p>${LETTERS.filter(l=>k.L[l.id]>=5).length} letters learned, ${h} ayat by heart, ${days} ${days===1?'day':'days'} of practice.</p><div class="mini ar">${LETTERS.map(l=>`<span class="${(k.L[l.id]||0)>=5?'g5':k.L[l.id]?'g1':''}">${l.ch}</span>`).join('')}</div><p class="soft">${hard.length?'Practise together: '+hard.map(l=>l.name).join(', '):'Green is learned, yellow is started.'}</p></section>`}).join('')}
   <p style="margin:16px 0"><button class="b" id="new">Add a learner</button></p>
+  <h2>Backup</h2><p style="margin:8px 0">${S.bk?'Last saved '+new Date(S.bk).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'.':'Not saved yet.'}</p><p style="margin:0 0 20px"><button class="b" id="bk">Save or restore progress</button></p>
   <h2>How to use it</h2><p style="margin:8px 0">Ten minutes a day works better than an hour on Saturday. Follow the three steps under Today: four letters, one game, one surah. After all 28 letters, Learn switches to Quran words. Tap Edit beside a name to change the photo, color or age group.</p>
   <p class="note"><b>What the app can’t do.</b> It does not listen to your child, so it can’t correct pronunciation or tajweed. A teacher, or someone who reads well, should hear them recite. Tracing here does not teach the pen’s stroke order. The word meanings are short glosses, not a translation.</p>
   <details><summary>Where the text and voices come from</summary><p>Quran text: Uthmani script from The Noble Quran Encyclopedia, through <a href="https://github.com/risan/quran-json">quran-json</a> (CC BY 4.0), compared word by word with a second edition. Recitation: Mahmoud Khalil Al-Husary, Hafs, from <a href="https://github.com/QuranHub/quran-audio-hafs-husary">QuranHub</a>. The line under each surah name is a child’s summary, not a translation.</p><p>Letter names: Ibraheem alex, Arabic Wikipedia, <a href="audio/COPYING-GFDL.txt">GFDL</a>. Words: Lingua Libre speakers Fenakhay, Fjmustak, Spotless Mind1988, Raghda (Akbarali) (CC BY-SA 4.0), Zinou2go (CC BY-SA 3.0), Rashed Aljahdali (CC BY 4.0), AlNatiq and Annisa Tiara Ramadhani (CC0). Clips were trimmed and levelled by <a href="https://github.com/la-bells24/huroof-safari/blob/HEAD/audio/CREDITS.md">Huroof Safari</a>, which lists each source.</p><p>Fonts: Amiri Quran, Noto Naskh Arabic, Baloo Bhaijaan 2 (OFL).</p></details></div>`,'adults');
-  on('#new',()=>people(1));on('[data-a]',x=>edit(x.dataset.a,adults));
+  on('#bk',()=>backup(adults));on('#new',()=>people(1));on('[data-a]',x=>edit(x.dataset.a,adults));
   on('[data-d]',x=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to erase';return}const id=x.dataset.d,ph=S.kids[id].P.photo;if(ph&&as)as.delete(ph).catch(()=>{});delete S.ph?.[id];S.gone[id]=1;delete S.kids[id];if(S.cur===id)S.cur=Object.keys(S.kids)[0]||null;local();db?.doc('kids/'+id).delete().catch(()=>{});me()?adults():people()});
 }
 const start=d=>{if(d?.w==='quran'&&me())quran();else me()?home():people();const n=$('#nm');if(n&&d?.n)n.value=d.n};
