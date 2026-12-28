@@ -55,7 +55,7 @@
       <div class="eyebrow">A managed service of VALO Technologies</div>
       <h1>Cyber Protection for small offices</h1>
       <p class="page-hero-sub">We protect your staff&rsquo;s laptops, phones and accounts, at the office, at home and on the road. We set it up, we look after it, and you know who to call.</p>
-      <div style="margin-top:26px;"><a href="/contact.html?service=cyber-protection" class="btn btn-lg">Book a short call</a><p style="margin:16px 0 0;">Or call <a href="tel:+19728549388" style="color:inherit;font-weight:600;">972-854-9388</a></p></div>
+      <div style="margin-top:26px;"><a href="#book" class="btn btn-lg">Book a short call</a><p style="margin:16px 0 0;">Or call <a href="tel:+19728549388" style="color:inherit;font-weight:600;">972-854-9388</a></p></div>
     </div>
   </div>
 
@@ -137,12 +137,26 @@
     </div>
   </section>
 
-  <section class="cta-section">
+  <section id="book" style="background: var(--bg-elev);scroll-margin-top:70px;">
     <div class="container">
-      <h2>Who checks that your staff are protected?</h2>
-      <p>If the answer is nobody, let&rsquo;s talk. The first call is free.</p>
-      <a href="/contact.html?service=cyber-protection" class="btn btn-lg">Book a short call</a>
-      <p style="margin:18px 0 0;">Or call <a href="tel:+19728549388" style="color:inherit;font-weight:600;">972-854-9388</a></p>
+      <div style="max-width:620px;margin:0 auto;">
+        <div class="eyebrow">Book a short call</div>
+        <h2 class="section-title">Who checks that your staff are protected?</h2>
+        <p class="section-sub" style="margin-bottom:28px;">If the answer is nobody, let&rsquo;s talk. The first call is free. Leave your number and we&rsquo;ll call you back within one business day, or call <a href="tel:+19728549388" style="font-weight:600;">972-854-9388</a>.</p>
+        <div class="contact-form-wrap">
+          <form id="call-form" novalidate aria-label="Book a short call">
+            <input type="hidden" name="_subject" id="call-subject" value="Call request: Cyber Protection" />
+            <input type="hidden" name="service" value="Cyber Protection (Managed Service)" />
+            <div class="form-row"><label for="call-name">Your name <span aria-hidden="true">*</span></label><input type="text" id="call-name" name="name" required autocomplete="name" /></div>
+            <div class="form-row"><label for="call-org">Office or business name <span aria-hidden="true">*</span></label><input type="text" id="call-org" name="organization" required autocomplete="organization" /></div>
+            <div class="form-row"><label for="call-phone">Phone <span aria-hidden="true">*</span></label><input type="tel" id="call-phone" name="phone" required autocomplete="tel" placeholder="(555) 000-0000" /></div>
+            <div class="form-row"><label for="call-time">Best day and time (optional)</label><input type="text" id="call-time" name="best_time" placeholder="Example: Tuesday after 2 PM" /></div>
+            <div id="call-error" role="alert" style="display:none;color:#B42318;font-size:14px;margin-bottom:12px;"></div>
+            <button type="submit" class="form-submit" id="call-btn">Request a call &rarr;</button>
+          </form>
+          <div id="call-done" role="status" tabindex="-1" style="display:none;font-size:17px;line-height:1.7;color:var(--ink);"><strong>Thank you. We got your request.</strong><br>We&rsquo;ll call you within one business day.</div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -202,6 +216,24 @@ const nav=document.getElementById('topnav');window.addEventListener('scroll',fun
 const hb=document.getElementById('hamburger'),nl=document.getElementById('navLinks');if(hb&&nl){hb.addEventListener('click',function(){const o=nl.classList.toggle('open');hb.setAttribute('aria-expanded',o);});document.addEventListener('click',function(e){if(!nav.contains(e.target)){nl.classList.remove('open');hb.setAttribute('aria-expanded','false');}});}
 const path=window.location.pathname;document.querySelectorAll('.nav-links a').forEach(function(a){const h=a.getAttribute('href');if(h!=='/'&&h!=='/contact.html'&&path.startsWith(h))a.classList.add('active');else if(h==='/contact.html'&&path==='/contact.html')a.classList.add('active');});
 const reveals=document.querySelectorAll('.reveal');if('IntersectionObserver'in window){const obs=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');obs.unobserve(e.target);}});},{threshold:0.1,rootMargin:'0px 0px -40px 0px'});reveals.forEach(function(el){obs.observe(el);});}else{reveals.forEach(function(el){el.classList.add('in');});}})();
+</script>
+<script>
+(function () {
+  var form = document.getElementById('call-form'); if (!form) return;
+  var btn = document.getElementById('call-btn'), err = document.getElementById('call-error'), done = document.getElementById('call-done');
+  function show(m) { err.textContent = m; err.style.display = 'block'; }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); err.style.display = 'none';
+    var name = form.elements.name.value.trim(), org = form.elements.organization.value.trim(), phone = form.elements.phone.value;
+    if (!name || !org) { show('Please add your name and your office name.'); return; }
+    if (phone.replace(/\D/g, '').length < 10) { show('Please add a phone number with the area code.'); return; }
+    document.getElementById('call-subject').value = 'Call request: Cyber Protection, ' + org;
+    btn.textContent = 'Sending...'; btn.disabled = true;
+    fetch('https://formspree.io/f/mgodoabn', { method: 'POST', body: new FormData(form), headers: { 'Accept': 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error(); form.style.display = 'none'; done.style.display = 'block'; done.focus(); })
+      .catch(function () { show('Something went wrong. Please call 972-854-9388 instead.'); btn.textContent = 'Request a call \u2192'; btn.disabled = false; });
+  });
+})();
 </script>
 </body>
 </html>
