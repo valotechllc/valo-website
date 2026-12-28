@@ -60,12 +60,15 @@ async function famSend(){
   famBusy=false;local();if(ok&&Object.keys(S.famd).length)famT=setTimeout(famSend,6000);
 }
 addEventListener('online',()=>famSend());document.addEventListener('visibilitychange',()=>famSend());setTimeout(famSend,2000);
+// Finds the code inside a pasted message such as "Family code: ABCDE-FGHJK".
+const famCode=t=>{t=String(t).toUpperCase();const m=t.match(/(?:^|[^A-Z0-9])([A-HJKMNP-Z2-9]{5})[-\u2010-\u2015]([A-HJKMNP-Z2-9]{5})(?![A-Z0-9])/);return m?m[1]+'-'+m[2]:t.replace(/[^A-Z0-9-]/g,'')};
 function famBox(){if(!FAM)return '';const n=Object.keys(S.kids).length;
   return `<h2>Family dashboard</h2>${S.fam?`<p style="margin:8px 0">${S.famx?'The family code has changed. Disconnect, then type the new code.':`Connected. ${Object.keys(S.famd||{}).length?'New progress will be sent when there is internet.':'Progress is up to date.'}`}</p><p style="margin:0 0 20px"><button class="b" id="fx">Disconnect this device</button></p>`
-  :`<p style="margin:8px 0">Type the family code to show ${n===1?'this learner':`all ${n} learners`} on the family dashboard. It sends first names and progress, not photos or full names.</p><p class="lab"><label for="fc">Family code</label></p><input id="fc" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false"><p style="margin:12px 0 0"><button class="b" id="fj">Connect</button></p>`}<p class="note" id="fm" role="status" hidden></p><br>`}
+  :`<p style="margin:8px 0">Type the family code to show ${n===1?'this learner':`all ${n} learners`} on the family dashboard. It sends first names and progress, not photos or full names.</p><p class="lab"><label for="fc">Family code</label></p><input id="fc" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false"><p style="margin:12px 0 0"><button class="b" id="fj">Connect</button></p>`}<p class="note" id="fm" role="status" hidden></p><br>`}
 function famOn(){if(!FAM)return;const say=t=>{const e=$('#fm');if(e){e.hidden=!t;e.textContent=t}};
   on('#fx',()=>{S.fam='';S.famd={};S.famx=0;local();adults()});
-  on('#fj',async()=>{const c=$('#fc').value.trim();if(!c)return say('Type the family code first.');say('Connecting…');
+  on('#fj',async()=>{const c=famCode($('#fc').value),n=c.replace(/[^A-Z0-9]/g,'').length;if(!n)return say('Type the family code first.');
+    if(n!==10)return say(`The family code has 10 letters and numbers. This has ${n}.`);$('#fc').value=c;say('Connecting…');
     try{await famPost(c,Object.keys(S.kids));S.fam=c;S.famd={};S.famx=0;S.fama=Date.now();local();if($('#fc'))adults()}catch(e){say(e.s?e.message:'No connection. Check the internet and try again.')}})}
 
 /* ---------- profile picture and color ---------- */
