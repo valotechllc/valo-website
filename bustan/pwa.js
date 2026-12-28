@@ -1,3 +1,4 @@
+window.BUSTAN_FAMILY='https://valo-bustan-family.pages.dev';
 // Installed version: everything is saved on this device. Certificates go to the share sheet (which has Print) or are downloaded.
 window.claude={use:async n=>n!=='downloads'?null:{save:async({filename,data})=>{
   const f=new File([data],filename,{type:data.type||'application/pdf'});

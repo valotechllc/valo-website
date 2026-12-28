@@ -27,7 +27,7 @@ async function push(id){
   try{await db.doc('kids/'+id).set(JSON.parse(JSON.stringify(S.kids[id])))}catch(e){console.warn('not synced',e)}
   busy[id]=0;if(again[id]){again[id]=0;push(id)}
 }
-let timer;const save=()=>{local();const id=S.cur;clearTimeout(timer);timer=setTimeout(()=>push(id),800)};
+let timer;const save=()=>{local();const id=S.cur;famMark(id);clearTimeout(timer);timer=setTimeout(()=>push(id),800)};
 (async()=>{try{
   db=await window.claude?.use?.('db')||null;if(!db)return;
   db.collection('kids').onSnapshot(s=>{
@@ -44,6 +44,29 @@ const learn=(id,n=1)=>{const k=me();k.L[id]=Math.min(5,(k.L[id]||0)+n);save()};
 const meet=id=>{const k=me();k.L[id]=Math.max(1,k.L[id]||0);save()};
 const tick=t=>{me().T[day()+':'+t]=1;save()};
 const lv=id=>me().L[id]||0;
+
+/* ---------- family dashboard ----------
+   Only in the installed app, and only after a grown-up types the family code. Sends first name, picture choice, color and progress.
+   Photos and full names stay on the device. What could not be sent is kept in S.famd and tried again. */
+const FAM=window.BUSTAN_FAMILY||'';let famT,famBusy=false;
+const famKid=k=>({id:k.id,name:k.name,face:k.face,color:k.P.color||'green',pat:k.P.at||0,L:k.L,W:k.W,A:k.A,T:k.T,V:k.V,B:k.B,C:k.C,R:k.R});
+const famMark=id=>{if(!FAM||!S.fam||!id)return;(S.famd??={})[id]=1;local();clearTimeout(famT);famT=setTimeout(famSend,6000)};
+async function famPost(code,ids){const r=await fetch(FAM+'/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,kids:ids.map(i=>famKid(S.kids[i]))})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.e||'It could not connect. Try again.'),{s:r.status})}
+async function famSend(){
+  if(!FAM||!S.fam||S.famx||famBusy)return;const ids=Object.keys(S.famd||{}).filter(i=>S.kids[i]);if(!ids.length)return;
+  famBusy=true;S.famd={};let ok=false;
+  try{await famPost(S.fam,ids);S.fama=Date.now();S.famx=0;ok=true}catch(e){ids.forEach(i=>S.famd[i]=1);if(e.s===403)S.famx=1;console.warn('dashboard not updated',e.message)}
+  famBusy=false;local();if(ok&&Object.keys(S.famd).length)famT=setTimeout(famSend,6000);
+}
+addEventListener('online',()=>famSend());document.addEventListener('visibilitychange',()=>famSend());setTimeout(famSend,2000);
+function famBox(){if(!FAM)return '';const n=Object.keys(S.kids).length;
+  return `<h2>Family dashboard</h2>${S.fam?`<p style="margin:8px 0">${S.famx?'The family code has changed. Disconnect, then type the new code.':`Connected. ${Object.keys(S.famd||{}).length?'New progress will be sent when there is internet.':'Progress is up to date.'}`}</p><p style="margin:0 0 20px"><button class="b" id="fx">Disconnect this device</button></p>`
+  :`<p style="margin:8px 0">Type the family code to show ${n===1?'this learner':`all ${n} learners`} on the family dashboard. It sends first names and progress, not photos or full names.</p><p class="lab"><label for="fc">Family code</label></p><input id="fc" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false"><p style="margin:12px 0 0"><button class="b" id="fj">Connect</button></p>`}<p class="note" id="fm" role="status" hidden></p><br>`}
+function famOn(){if(!FAM)return;const say=t=>{const e=$('#fm');if(e){e.hidden=!t;e.textContent=t}};
+  on('#fx',()=>{S.fam='';S.famd={};S.famx=0;local();adults()});
+  on('#fj',async()=>{const c=$('#fc').value.trim();if(!c)return say('Type the family code first.');say('Connecting…');
+    try{await famPost(c,Object.keys(S.kids));S.fam=c;S.famd={};S.famx=0;S.fama=Date.now();local();if($('#fc'))adults()}catch(e){say(e.s?e.message:'No connection. Check the internet and try again.')}})}
 
 /* ---------- profile picture and color ---------- */
 const COLORS={green:'#14603a',blue:'#1b5fa8',teal:'#0b6b78',purple:'#6b3fa0',red:'#b32640',orange:'#a84600',pink:'#a92c69',grey:'#3a454d'};
@@ -139,7 +162,7 @@ function edit(id,b){
       drop=P.photo;P.photo=up;S.ph[kid]={d,id:up,only:!up};if(!up)warn='The photo is saved on this device only.'}
     else if(gone){drop=P.photo;P.photo='';delete S.ph[kid]}
     const k=S.kids[kid]??=fresh(kid,n,P.face);k.name=n;k.face=P.face;k.P={at:Date.now(),name:n,full:P.full,face:P.face,color:P.color,photo:P.photo};
-    if(!old||isTeen(k)!==teen||!(k.G.teen||k.G.young))setAge(k,teen);S.cur=old?S.cur:kid;local();push(kid);
+    if(!old||isTeen(k)!==teen||!(k.G.teen||k.G.young))setAge(k,teen);S.cur=old?S.cur:kid;local();push(kid);famMark(kid);
     if(drop&&as)as.delete(drop).catch(()=>{});
     if(warn){say(warn);await wait(1800)}
     if(cv.isConnected)old&&b?b():home()};
@@ -161,7 +184,7 @@ function readBackup(t){ // throws on anything that is not a Bustan backup; keeps
   if(!kids.length)throw Error('empty');return{kids,ph,made:+o.made||0};
 }
 function applyBackup(b){S.ph??={};S.sent??={};
-  for(const k of b.kids){const cur=S.kids[k.id],newer=!cur||(k.P.at||0)>(cur.P.at||0);S.kids[k.id]=cur?merge(cur,k):merge(k,k);if(b.ph[k.id]&&(newer||!S.ph[k.id]&&S.kids[k.id].P.photo===k.P.photo))S.ph[k.id]=b.ph[k.id];delete S.gone[k.id];delete S.sent[k.id];push(k.id)}
+  for(const k of b.kids){const cur=S.kids[k.id],newer=!cur||(k.P.at||0)>(cur.P.at||0);S.kids[k.id]=cur?merge(cur,k):merge(k,k);famMark(k.id);if(b.ph[k.id]&&(newer||!S.ph[k.id]&&S.kids[k.id].P.photo===k.P.photo))S.ph[k.id]=b.ph[k.id];delete S.gone[k.id];delete S.sent[k.id];push(k.id)}
   if(!me())S.cur=b.kids[0].id;local()}
 function backup(b=home){
   const n=Object.keys(S.kids).length,when=t=>new Date(t).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});let found=null;
@@ -568,10 +591,11 @@ function adults(){
     return `<section class="kid"><div class="row">${pic(k,52)}<h2 style="flex:1">${esc(k.name)}</h2><button class="b" data-a="${esc(k.id)}">Edit</button><button class="b" data-d="${esc(k.id)}">Remove</button></div><p>${LETTERS.filter(l=>k.L[l.id]>=5).length} letters learned, ${h} ayat by heart, ${days} ${days===1?'day':'days'} of practice.</p><div class="mini ar">${LETTERS.map(l=>`<span class="${(k.L[l.id]||0)>=5?'g5':k.L[l.id]?'g1':''}">${l.ch}</span>`).join('')}</div><p class="soft">${hard.length?'Practise together: '+hard.map(l=>l.name).join(', '):'Green is learned, yellow is started.'}</p><p style="margin-top:8px"><button class="b" data-o="${esc(k.id)}">${free(k)?'All lessons are open. Go back to in order':'Lessons open in order. Open them all'}</button></p></section>`}).join('')}
   <p style="margin:16px 0"><button class="b" id="new">Add a learner</button></p>
   <h2>Backup</h2><p style="margin:8px 0">${S.bk?'Last saved '+new Date(S.bk).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'.':'Not saved yet.'}</p><p style="margin:0 0 20px"><button class="b" id="bk">Save or restore progress</button></p>
+  ${famBox()}
   <h2>How to use it</h2><p style="margin:8px 0">Ten minutes a day works better than an hour on Saturday. Follow the three steps under Today: four letters, one game, one surah. Each lesson has to be passed twice before the next one opens, and new lessons start with a short review of old ones. After all 28 letters, Learn moves on to reading. Tap Edit beside a name to change the photo, color or age group.</p>
   <p class="note"><b>What the app can’t do.</b> It does not listen to your child, so it can’t correct pronunciation or tajweed. In the surah lessons it trusts them when they tap “I got it right”; only the final word-order test is checked. A teacher, or someone who reads well, should hear them recite. Tracing here does not teach the pen’s stroke order. The word meanings are short glosses, not a translation.</p>
   <details><summary>Where the text and voices come from</summary><p>Quran text: Uthmani script from The Noble Quran Encyclopedia, through <a href="https://github.com/risan/quran-json">quran-json</a> (CC BY 4.0), compared word by word with a second edition. Recitation: Mahmoud Khalil Al-Husary, Hafs, from <a href="https://github.com/QuranHub/quran-audio-hafs-husary">QuranHub</a>. The line under each surah name is a child’s summary, not a translation.</p><p>Letter names: Ibraheem alex, Arabic Wikipedia, <a href="audio/COPYING-GFDL.txt">GFDL</a>. Words: Lingua Libre speakers Fenakhay, Fjmustak, Spotless Mind1988, Raghda (Akbarali) (CC BY-SA 4.0), Zinou2go (CC BY-SA 3.0), Rashed Aljahdali (CC BY 4.0), AlNatiq and Annisa Tiara Ramadhani (CC0). Clips were trimmed and levelled by <a href="https://github.com/la-bells24/huroof-safari/blob/HEAD/audio/CREDITS.md">Huroof Safari</a>, which lists each source.</p><p>Fonts: Amiri Quran, Noto Naskh Arabic, Baloo Bhaijaan 2 (OFL).</p></details></div>`,'adults');
-  on('#bk',()=>backup(adults));on('#new',()=>people(1));on('[data-a]',x=>edit(x.dataset.a,adults));on('[data-o]',x=>{const k=S.kids[x.dataset.o];k.G[free(k)?'order':'open']=Date.now();local();push(k.id);adults()});
+  famOn();on('#bk',()=>backup(adults));on('#new',()=>people(1));on('[data-a]',x=>edit(x.dataset.a,adults));on('[data-o]',x=>{const k=S.kids[x.dataset.o];k.G[free(k)?'order':'open']=Date.now();local();push(k.id);adults()});
   on('[data-d]',x=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to erase';return}const id=x.dataset.d,ph=S.kids[id].P.photo;if(ph&&as)as.delete(ph).catch(()=>{});delete S.ph?.[id];S.gone[id]=1;delete S.kids[id];if(S.cur===id)S.cur=Object.keys(S.kids)[0]||null;local();db?.doc('kids/'+id).delete().catch(()=>{});me()?adults():people()});
 }
 const start=d=>{if(d?.w==='quran'&&me())quran();else me()?home():people();const n=$('#nm');if(n&&d?.n)n.value=d.n};
