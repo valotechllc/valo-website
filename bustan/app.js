@@ -133,7 +133,7 @@ function profile(){
 function edit(id,b){
   const old=S.kids[id],P=old?{name:old.name,face:old.face,full:'',color:'green',photo:'',...old.P}:{name:'',full:'',color:Object.keys(COLORS)[Object.keys(S.kids).length%8],photo:'',face:FACES[Object.keys(S.kids).length%12]};
   let teen=old&&(old.G.teen||old.G.young)?isTeen(old):null,im=null,z=1,cx=.5,cy=.5,gone=false,busy=false;const had=old?src(old):'';
-  show(`<div class="w">${b?top(old?'Edit profile':'Add a learner'):'<h1>Bustan</h1><p class="soft" style="margin:6px 0 16px">An Arabic garden. Who is learning first?</p>'}
+  show(`<div class="w">${b?top(old?'Edit profile':'Add a learner'):'<h1>IQRA</h1><p class="soft" style="margin:6px 0 16px">An Arabic garden. Who is learning first?</p>'}
   <div class="pe"><canvas id="pc" width="400" height="400" aria-label="Profile picture"></canvas><div><label class="b file" for="pf">${had?'Change photo':'Add a photo'}</label><input type="file" id="pf" accept="image/jpeg,image/png,image/webp"><button class="b" id="pr" style="margin-top:8px">Remove photo</button></div></div>
   <div id="pz" hidden><p class="soft">Drag the photo to center the face.</p><label for="zz">Zoom</label><input type="range" id="zz" min="1" max="4" step="0.02" value="1"></div>
   <p class="lab"><label for="nm">First name or nickname</label></p><input id="nm" maxlength="16" autocomplete="off">
@@ -194,10 +194,10 @@ function backup(b=home){
   show(`<div class="w">${top('Backup')}${n?`<h3>Save</h3><p style="margin:6px 0 12px">Makes one small file with ${n===1?'the learner':`all ${n} learners`} on this device: progress, certificates and photos.</p><button class="go" id="bs" style="width:100%">Save my progress</button><p class="soft" id="bl" style="margin-top:12px">${S.bk?'Last saved '+when(S.bk)+'.':'Not saved yet.'}</p><p class="note">Keep the file somewhere other than this device, such as iCloud, Google Drive or an email to yourself. It holds names and photos, so keep it private.</p>`:''}
   <h3 style="margin-top:26px">Restore</h3><p style="margin:6px 0 12px">Choose a backup file. It adds to what is here and never lowers anyone’s progress.</p><label class="b file" for="pf">Choose a backup file</label><input type="file" id="pf" accept=".txt,.json,text/plain,application/json"><div id="bf"></div><p class="note" id="bm" role="status" hidden></p></div>`,null,b);
   const say=t=>{const e=$('#bm');if(e){e.hidden=!t;e.textContent=t;if(t)e.scrollIntoView({block:'nearest'})}};
-  on('#bs',async()=>{if(!dl)return say('Saving is not available here.');const d=new Date(),f=`Bustan backup ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.txt`;
+  on('#bs',async()=>{if(!dl)return say('Saving is not available here.');const d=new Date(),f=`IQRA backup ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.txt`;
     try{await dl.save({filename:f,data:new Blob([backupText()],{type:'text/plain'})});S.bk=Date.now();local();$('#bl')&&($('#bl').textContent='Last saved '+when(S.bk)+'.');say(`Saved as “${f}”.`)}catch(e){console.warn(e);say('It was not saved. Tap to try again.')}});
   $('#pf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;say('');$('#bf').innerHTML='';
-    try{if(f.size>5e6)throw Error('big');found=readBackup(await f.text())}catch(x){console.warn(x);return say('That is not a Bustan backup file. Nothing was changed.')}
+    try{if(f.size>5e6)throw Error('big');found=readBackup(await f.text())}catch(x){console.warn(x);return say('That is not an IQRA backup file. Nothing was changed.')}
     $('#bf').innerHTML=`<div class="note"><b>${found.made?'Saved '+when(found.made):'Backup'}</b>${found.kids.map(k=>`<div class="lb"><span>${esc(k.name)}</span><span>${LETTERS.filter(l=>k.L[l.id]>=5).length} letters, ${Object.keys(k.C).length} certificates</span></div>`).join('')}<button class="go" id="br" style="width:100%;margin-top:14px">Restore</button></div>`;
     on('#br',()=>{applyBackup(found);const c=found.kids.length;$('#bf').innerHTML='';people();const p=document.createElement('p');p.className='note';p.setAttribute('role','status');p.textContent=c===1?'Restored 1 learner.':`Restored ${c} learners.`;$('.w',app).append(p)})};
 }
